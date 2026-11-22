@@ -1,9 +1,7 @@
 package com.xiaokan.user.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.xiaokan.error.BusinessException;
 import com.xiaokan.error.ErrorCode;
 import com.xiaokan.user.domain.dto.LoginDTO;
@@ -11,11 +9,9 @@ import com.xiaokan.user.domain.entity.User;
 import com.xiaokan.user.domain.vo.LoginVO;
 import com.xiaokan.user.mapper.UserMapper;
 import com.xiaokan.user.service.AuthService;
+import com.xiaokan.util.PwdUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.util.DigestUtils;
-
-import java.nio.charset.StandardCharsets;
 
 @Service
 @RequiredArgsConstructor
@@ -40,7 +36,7 @@ public class AuthServiceImpl implements AuthService {
         if (user == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "用户不存在");
         }
-        String password = slatPassword(loginDTO.getPassword());
+        String password = PwdUtils.slatPassword(loginDTO.getPassword());
         if (!user.getPassword().equals(password)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "密码错误");
         }
@@ -57,16 +53,5 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public void logout() {
         StpUtil.logout();
-    }
-
-    /**
-     * 对密码进行加盐处理
-     * @param password 密码
-     *
-     * @return 加盐处理后的密码
-     */
-    private String slatPassword(String password) {
-        String slat = "lingshu";
-        return DigestUtils.md5DigestAsHex((slat + password).getBytes());
     }
 }
