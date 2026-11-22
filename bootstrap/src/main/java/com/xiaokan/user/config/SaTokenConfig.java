@@ -35,10 +35,10 @@ public class SaTokenConfig implements WebMvcConfigurer {
                     StpUtil.checkLogin();
         }))
                 .addPathPatterns("/**")
-                .excludePathPatterns("/api/auth/login");
+                .excludePathPatterns("/auth/login");
 
         registry.addInterceptor(userInterceptor)
                 .addPathPatterns("/**")
-                .excludePathPatterns("/api/auth/login");
+                .excludePathPatterns("/auth/login");
     }
 }
