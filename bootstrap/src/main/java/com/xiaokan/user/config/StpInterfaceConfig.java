@@ -1,7 +1,7 @@
 package com.xiaokan.user.config;
 
 import cn.dev33.satoken.stp.StpInterface;
-import com.xiaokan.user.domain.entity.User;
+import com.xiaokan.user.domain.entity.UserDO;
 import com.xiaokan.user.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -42,7 +42,7 @@ public class StpInterfaceConfig implements StpInterface {
         if (loginId == null) {
             return Collections.emptyList();
         }
-        User user = userMapper.selectById(loginId.toString());
+        UserDO user = userMapper.selectById(loginId.toString());
         if (user == null || user.getRole() == null) {
             return Collections.emptyList();
         }

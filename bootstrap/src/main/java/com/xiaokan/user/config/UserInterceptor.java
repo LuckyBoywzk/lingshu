@@ -3,7 +3,7 @@ package com.xiaokan.user.config;
 import cn.dev33.satoken.stp.StpUtil;
 import com.xiaokan.common.LoginUser;
 import com.xiaokan.common.UserContext;
-import com.xiaokan.user.domain.entity.User;
+import com.xiaokan.user.domain.entity.UserDO;
 import com.xiaokan.user.mapper.UserMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -30,7 +30,7 @@ public class UserInterceptor implements HandlerInterceptor {
         }
 
         String userId = StpUtil.getLoginIdAsString();
-        User user = userMapper.selectById(userId);
+        UserDO user = userMapper.selectById(userId);
 
         UserContext.set(
                 LoginUser.builder()

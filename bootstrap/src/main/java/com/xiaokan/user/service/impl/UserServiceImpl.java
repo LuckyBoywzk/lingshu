@@ -8,7 +8,7 @@ import com.xiaokan.error.ErrorCode;
 import com.xiaokan.user.domain.dto.AddUserDTO;
 import com.xiaokan.user.domain.dto.UpdateUserDTO;
 import com.xiaokan.user.domain.dto.UserPageDTO;
-import com.xiaokan.user.domain.entity.User;
+import com.xiaokan.user.domain.entity.UserDO;
 import com.xiaokan.user.domain.vo.UserVO;
 import com.xiaokan.user.mapper.UserMapper;
 import com.xiaokan.user.service.UserService;
@@ -24,7 +24,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserVO getUserInfo(String userId) {
-        User user = userMapper.selectById(userId);
+        UserDO user = userMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
@@ -37,13 +37,13 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public IPage<UserVO> getUserList(UserPageDTO userPageDTO) {
-        Page<User> page = new Page<>(userPageDTO.getPageNumber(), userPageDTO.getPageSize());
-        Page<User> userPage = userMapper.selectPage(page,
-                Wrappers.lambdaQuery(User.class)
-                        .like(User::getUsername, userPageDTO.getKeyword())
+        Page<UserDO> page = new Page<>(userPageDTO.getPageNumber(), userPageDTO.getPageSize());
+        Page<UserDO> userPage = userMapper.selectPage(page,
+                Wrappers.lambdaQuery(UserDO.class)
+                        .like(UserDO::getUsername, userPageDTO.getKeyword())
                         .or()
-                        .like(User::getRole, userPageDTO.getKeyword())
-                        .orderByAsc(User::getCreateTime));
+                        .like(UserDO::getRole, userPageDTO.getKeyword())
+                        .orderByAsc(UserDO::getCreateTime));
         return userPage.convert(user -> UserVO.builder()
                 .username(user.getUsername())
                 .role(user.getRole())
@@ -63,7 +63,7 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "角色不能为空");
         }
 
-        User user = new User();
+        UserDO user = new UserDO();
         user.setUsername(addUserDTO.getUsername());
         user.setPassword(PwdUtils.slatPassword(addUserDTO.getPassword()));
         user.setRole(addUserDTO.getRole());
@@ -75,7 +75,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void updateUser(String id, UpdateUserDTO updateUserDTO) {
-        User user = userMapper.selectById(id);
+        UserDO user = userMapper.selectById(id);
         if (user == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "用户不存在");
         }
@@ -95,7 +95,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void deleteUser(String id) {
-        User user = userMapper.selectById(id);
+        UserDO user = userMapper.selectById(id);
         if (user == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "用户不存在");
         }

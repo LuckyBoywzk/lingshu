@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 
 @Data
 @TableName("t_user")
-public class User {
+public class UserDO {
 
     /**
      * 主键 ID
