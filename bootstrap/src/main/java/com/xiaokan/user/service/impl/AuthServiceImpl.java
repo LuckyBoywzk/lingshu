@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.xiaokan.error.BusinessException;
 import com.xiaokan.error.ErrorCode;
 import com.xiaokan.user.domain.dto.LoginDTO;
-import com.xiaokan.user.domain.entity.User;
+import com.xiaokan.user.domain.entity.UserDO;
 import com.xiaokan.user.domain.vo.LoginVO;
 import com.xiaokan.user.mapper.UserMapper;
 import com.xiaokan.user.service.AuthService;
@@ -30,8 +30,8 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(ErrorCode.USERNAME_OR_PASSWORD_ERROR);
         }
 
-        User user = userMapper.selectOne(
-                Wrappers.lambdaQuery(User.class).eq(User::getUsername, loginDTO.getUsername())
+        UserDO user = userMapper.selectOne(
+                Wrappers.lambdaQuery(UserDO.class).eq(UserDO::getUsername, loginDTO.getUsername())
         );
         if (user == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "用户不存在");
