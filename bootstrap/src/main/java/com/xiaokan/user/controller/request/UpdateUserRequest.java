@@ -1,9 +1,9 @@
-package com.xiaokan.user.domain.dto;
+package com.xiaokan.user.controller.request;
 
 import lombok.Data;
 
 @Data
-public class UpdateUserDTO {
+public class UpdateUserRequest {
 
     private String password;
 

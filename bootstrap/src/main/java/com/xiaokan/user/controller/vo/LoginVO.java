@@ -1,4 +1,4 @@
-package com.xiaokan.user.domain.vo;
+package com.xiaokan.user.controller.vo;
 
 import lombok.Builder;
 import lombok.Data;

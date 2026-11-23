@@ -5,10 +5,10 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xiaokan.common.Result;
 import com.xiaokan.common.Results;
 import com.xiaokan.common.UserContext;
-import com.xiaokan.user.domain.dto.AddUserDTO;
-import com.xiaokan.user.domain.dto.UpdateUserDTO;
-import com.xiaokan.user.domain.dto.UserPageDTO;
-import com.xiaokan.user.domain.vo.UserVO;
+import com.xiaokan.user.controller.request.AddUserRequest;
+import com.xiaokan.user.controller.request.UpdateUserRequest;
+import com.xiaokan.user.controller.request.UserPageRequest;
+import com.xiaokan.user.controller.vo.UserVO;
 import com.xiaokan.user.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -31,23 +31,23 @@ public class UserController {
     }
 
     @GetMapping("/user/list")
-    public Result<IPage<UserVO>> getUserList(UserPageDTO userPageDTO) {
+    public Result<IPage<UserVO>> getUserList(UserPageRequest userPageRequest) {
         StpUtil.checkRole("admin");
-        IPage<UserVO> page = userService.getUserList(userPageDTO);
+        IPage<UserVO> page = userService.getUserList(userPageRequest);
         return Results.success(page);
     }
 
     @PostMapping("/user/add")
-    public Result<Void> addUser(@RequestBody AddUserDTO addUserDTO) {
+    public Result<Void> addUser(@RequestBody AddUserRequest addUserRequest) {
         StpUtil.checkRole("admin");
-        userService.addUser(addUserDTO);
+        userService.addUser(addUserRequest);
         return Results.success();
     }
 
     @PutMapping("/user/{id}")
-    public Result<Void> updateUser(@PathVariable String id, @RequestBody UpdateUserDTO updateUserDTO) {
+    public Result<Void> updateUser(@PathVariable String id, @RequestBody UpdateUserRequest updateUserRequest) {
         StpUtil.checkRole("admin");
-        userService.updateUser(id, updateUserDTO);
+        userService.updateUser(id, updateUserRequest);
         return Results.success();
     }
 

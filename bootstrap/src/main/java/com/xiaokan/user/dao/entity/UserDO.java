@@ -1,4 +1,4 @@
-package com.xiaokan.user.domain.entity;
+package com.xiaokan.user.dao.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
 import lombok.Data;
