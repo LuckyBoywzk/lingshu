@@ -5,12 +5,12 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiaokan.error.BusinessException;
 import com.xiaokan.error.ErrorCode;
-import com.xiaokan.user.domain.dto.AddUserDTO;
-import com.xiaokan.user.domain.dto.UpdateUserDTO;
-import com.xiaokan.user.domain.dto.UserPageDTO;
-import com.xiaokan.user.domain.entity.UserDO;
-import com.xiaokan.user.domain.vo.UserVO;
-import com.xiaokan.user.mapper.UserMapper;
+import com.xiaokan.user.controller.request.AddUserRequest;
+import com.xiaokan.user.controller.request.UpdateUserRequest;
+import com.xiaokan.user.controller.request.UserPageRequest;
+import com.xiaokan.user.dao.entity.UserDO;
+import com.xiaokan.user.controller.vo.UserVO;
+import com.xiaokan.user.dao.mapper.UserMapper;
 import com.xiaokan.user.service.UserService;
 import com.xiaokan.util.PwdUtils;
 import lombok.RequiredArgsConstructor;
@@ -36,13 +36,13 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public IPage<UserVO> getUserList(UserPageDTO userPageDTO) {
-        Page<UserDO> page = new Page<>(userPageDTO.getPageNumber(), userPageDTO.getPageSize());
+    public IPage<UserVO> getUserList(UserPageRequest userPageRequest) {
+        Page<UserDO> page = new Page<>(userPageRequest.getPageNumber(), userPageRequest.getPageSize());
         Page<UserDO> userPage = userMapper.selectPage(page,
                 Wrappers.lambdaQuery(UserDO.class)
-                        .like(UserDO::getUsername, userPageDTO.getKeyword())
+                        .like(UserDO::getUsername, userPageRequest.getKeyword())
                         .or()
-                        .like(UserDO::getRole, userPageDTO.getKeyword())
+                        .like(UserDO::getRole, userPageRequest.getKeyword())
                         .orderByAsc(UserDO::getCreateTime));
         return userPage.convert(user -> UserVO.builder()
                 .username(user.getUsername())
@@ -52,21 +52,21 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public void addUser(AddUserDTO addUserDTO) {
-        if (addUserDTO.getUsername() == null || addUserDTO.getUsername().isBlank()) {
+    public void addUser(AddUserRequest addUserRequest) {
+        if (addUserRequest.getUsername() == null || addUserRequest.getUsername().isBlank()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "用户名不能为空");
         }
-        if (addUserDTO.getPassword() == null || addUserDTO.getPassword().isBlank()) {
+        if (addUserRequest.getPassword() == null || addUserRequest.getPassword().isBlank()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "密码不能为空");
         }
-        if (addUserDTO.getRole() == null || addUserDTO.getRole().isBlank()) {
+        if (addUserRequest.getRole() == null || addUserRequest.getRole().isBlank()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "角色不能为空");
         }
 
         UserDO user = new UserDO();
-        user.setUsername(addUserDTO.getUsername());
-        user.setPassword(PwdUtils.slatPassword(addUserDTO.getPassword()));
-        user.setRole(addUserDTO.getRole());
+        user.setUsername(addUserRequest.getUsername());
+        user.setPassword(PwdUtils.slatPassword(addUserRequest.getPassword()));
+        user.setRole(addUserRequest.getRole());
         int row = userMapper.insert(user);
         if (row < 1) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR);
@@ -74,19 +74,19 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public void updateUser(String id, UpdateUserDTO updateUserDTO) {
+    public void updateUser(String id, UpdateUserRequest updateUserRequest) {
         UserDO user = userMapper.selectById(id);
         if (user == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "用户不存在");
         }
-        if (updateUserDTO.getPassword() == null || updateUserDTO.getPassword().isBlank()) {
+        if (updateUserRequest.getPassword() == null || updateUserRequest.getPassword().isBlank()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "密码不能为空");
         }
-        if (updateUserDTO.getRole() == null || updateUserDTO.getRole().isBlank()) {
+        if (updateUserRequest.getRole() == null || updateUserRequest.getRole().isBlank()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "角色不能为空");
         }
-        user.setPassword(PwdUtils.slatPassword(updateUserDTO.getPassword()));
-        user.setRole(updateUserDTO.getRole());
+        user.setPassword(PwdUtils.slatPassword(updateUserRequest.getPassword()));
+        user.setRole(updateUserRequest.getRole());
         int row = userMapper.updateById(user);
         if (row < 1) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR);

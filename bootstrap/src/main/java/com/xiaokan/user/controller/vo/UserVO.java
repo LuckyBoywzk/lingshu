@@ -1,13 +1,13 @@
-package com.xiaokan.user.domain.dto;
+package com.xiaokan.user.controller.vo;
 
+import lombok.Builder;
 import lombok.Data;
 
 @Data
-public class AddUserDTO {
+@Builder
+public class UserVO {
 
     private String username;
-
-    private String password;
 
     private String role;
 

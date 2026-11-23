@@ -1,16 +1,16 @@
 package com.xiaokan.user.service;
 
-import com.xiaokan.user.domain.dto.LoginDTO;
-import com.xiaokan.user.domain.vo.LoginVO;
+import com.xiaokan.user.controller.request.LoginRequest;
+import com.xiaokan.user.controller.vo.LoginVO;
 
 public interface AuthService {
     /**
      * 登录
      *
-     * @param loginDTO 登录参数
+     * @param loginRequest 登录参数
      * @return 登录结果
      */
-    LoginVO login(LoginDTO loginDTO);
+    LoginVO login(LoginRequest loginRequest);
 
     /**
      * 登出

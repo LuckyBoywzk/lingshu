@@ -2,8 +2,8 @@ package com.xiaokan.user.controller;
 
 import com.xiaokan.common.Result;
 import com.xiaokan.common.Results;
-import com.xiaokan.user.domain.dto.LoginDTO;
-import com.xiaokan.user.domain.vo.LoginVO;
+import com.xiaokan.user.controller.request.LoginRequest;
+import com.xiaokan.user.controller.vo.LoginVO;
 import com.xiaokan.user.service.AuthService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,8 +20,8 @@ public class AuthController {
     private final AuthService authService;
 
     @PostMapping("/auth/login")
-    public Result<LoginVO> login(@RequestBody LoginDTO loginDTO) {
-        LoginVO loginVO = authService.login(loginDTO);
+    public Result<LoginVO> login(@RequestBody LoginRequest loginRequest) {
+        LoginVO loginVO = authService.login(loginRequest);
         return Results.success(loginVO);
     }
 

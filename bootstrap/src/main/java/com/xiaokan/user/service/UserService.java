@@ -1,10 +1,10 @@
 package com.xiaokan.user.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xiaokan.user.domain.dto.AddUserDTO;
-import com.xiaokan.user.domain.dto.UpdateUserDTO;
-import com.xiaokan.user.domain.dto.UserPageDTO;
-import com.xiaokan.user.domain.vo.UserVO;
+import com.xiaokan.user.controller.request.AddUserRequest;
+import com.xiaokan.user.controller.request.UpdateUserRequest;
+import com.xiaokan.user.controller.request.UserPageRequest;
+import com.xiaokan.user.controller.vo.UserVO;
 
 public interface UserService {
     /**
@@ -18,25 +18,25 @@ public interface UserService {
     /**
      * 根据用户分页参数获取用户列表
      *
-     * @param userPageDTO 用户分页参数
+     * @param userPageRequest 用户分页参数
      * @return 用户列表
      */
-    IPage<UserVO> getUserList(UserPageDTO userPageDTO);
+    IPage<UserVO> getUserList(UserPageRequest userPageRequest);
 
     /**
      * 添加用户
      *
-     * @param addUserDTO 添加用户参数
+     * @param addUserRequest 添加用户参数
      */
-    void addUser(AddUserDTO addUserDTO);
+    void addUser(AddUserRequest addUserRequest);
 
     /**
      * 更新用户信息
      *
      * @param id             用户 ID
-     * @param updateUserDTO 更新用户参数
+     * @param updateUserRequest 更新用户参数
      */
-    void updateUser(String id, UpdateUserDTO updateUserDTO);
+    void updateUser(String id, UpdateUserRequest updateUserRequest);
 
     /**
      * 删除用户

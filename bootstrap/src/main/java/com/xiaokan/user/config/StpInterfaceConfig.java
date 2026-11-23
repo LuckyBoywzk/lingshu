@@ -1,8 +1,8 @@
 package com.xiaokan.user.config;
 
 import cn.dev33.satoken.stp.StpInterface;
-import com.xiaokan.user.domain.entity.UserDO;
-import com.xiaokan.user.mapper.UserMapper;
+import com.xiaokan.user.dao.entity.UserDO;
+import com.xiaokan.user.dao.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
