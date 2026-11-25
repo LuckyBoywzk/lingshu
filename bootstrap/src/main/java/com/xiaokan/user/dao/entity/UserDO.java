@@ -46,4 +46,10 @@ public class UserDO {
      */
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updateTime;
+
+    /**
+     * 删除标志
+     */
+    @TableLogic
+    private Integer deleted;
 }
