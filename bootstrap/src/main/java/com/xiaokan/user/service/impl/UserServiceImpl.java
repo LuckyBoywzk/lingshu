@@ -40,9 +40,12 @@ public class UserServiceImpl implements UserService {
         Page<UserDO> page = new Page<>(userPageRequest.getPageNumber(), userPageRequest.getPageSize());
         Page<UserDO> userPage = userMapper.selectPage(page,
                 Wrappers.lambdaQuery(UserDO.class)
-                        .like(UserDO::getUsername, userPageRequest.getKeyword())
-                        .or()
-                        .like(UserDO::getRole, userPageRequest.getKeyword())
+                        .eq(UserDO::getDeleted, 0)
+                        .and(w -> w
+                                .like(UserDO::getUsername, userPageRequest.getKeyword())
+                                .or()
+                                .like(UserDO::getRole, userPageRequest.getKeyword())
+                        )
                         .orderByAsc(UserDO::getCreateTime));
         return userPage.convert(user -> UserVO.builder()
                 .username(user.getUsername())

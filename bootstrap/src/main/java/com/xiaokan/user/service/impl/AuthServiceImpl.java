@@ -31,7 +31,9 @@ public class AuthServiceImpl implements AuthService {
         }
 
         UserDO user = userMapper.selectOne(
-                Wrappers.lambdaQuery(UserDO.class).eq(UserDO::getUsername, loginRequest.getUsername())
+                Wrappers.lambdaQuery(UserDO.class)
+                        .eq(UserDO::getUsername, loginRequest.getUsername())
+                        .eq(UserDO::getDeleted, 0)
         );
         if (user == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "用户不存在");
