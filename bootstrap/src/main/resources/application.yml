@@ -37,3 +37,9 @@ rustfs:
   url: http://localhost:9000
   access-key: rustfsadmin
   secret-key: rustfsadmin
+
+rag:
+  chat:
+    model: deepseek-ai/DeepSeek-V4-Flash
+    url: https://api.siliconflow.cn/v1/chat/completions
+    api-key: sk-etnlllmdctdfamofssnvetshcqownvrmyrcpjeguvjirzbtr
