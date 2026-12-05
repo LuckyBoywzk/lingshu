@@ -44,3 +44,45 @@ COMMENT ON COLUMN "t_knowledge_base".update_by        IS '更新人';
 COMMENT ON COLUMN "t_knowledge_base".create_time      IS '创建时间';
 COMMENT ON COLUMN "t_knowledge_base".update_time      IS '更新时间';
 COMMENT ON COLUMN "t_knowledge_base".deleted          IS '删除标志';
+
+-- 会话表
+CREATE TABLE "t_conversation" (
+    id          VARCHAR(32)  PRIMARY KEY,
+    user_id     VARCHAR(32)  NOT NULL,
+    title       VARCHAR(128),
+    status      VARCHAR(32)  NOT NULL DEFAULT 'generating',
+    create_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted     INT          NOT NULL DEFAULT 0
+);
+COMMENT ON TABLE  "t_conversation"             IS '会话表';
+COMMENT ON COLUMN "t_conversation".id          IS '主键ID（雪花算法生成）';
+COMMENT ON COLUMN "t_conversation".user_id     IS '所属用户ID';
+COMMENT ON COLUMN "t_conversation".title       IS '会话标题';
+COMMENT ON COLUMN "t_conversation".status      IS '会话状态(generating/finished/stopped/failed)';
+COMMENT ON COLUMN "t_conversation".create_time IS '创建时间';
+COMMENT ON COLUMN "t_conversation".update_time IS '更新时间';
+COMMENT ON COLUMN "t_conversation".deleted     IS '删除标志';
+
+-- 消息表
+CREATE TABLE "t_message" (
+    id                VARCHAR(32) PRIMARY KEY,
+    conversation_id   VARCHAR(32) NOT NULL,
+    role              VARCHAR(16) NOT NULL,
+    content           TEXT,
+    reasoning_content TEXT,
+    finish_reason     VARCHAR(32),
+    total_tokens      INT,
+    create_time       TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE  "t_message"                    IS '消息表';
+COMMENT ON COLUMN "t_message".id                 IS '主键ID（雪花算法生成）';
+COMMENT ON COLUMN "t_message".conversation_id    IS '所属会话ID';
+COMMENT ON COLUMN "t_message".role               IS '角色(user/assistant)';
+COMMENT ON COLUMN "t_message".content            IS '消息正文';
+COMMENT ON COLUMN "t_message".reasoning_content  IS '思考内容（仅assistant，开启思考时才有）';
+COMMENT ON COLUMN "t_message".finish_reason      IS '结束原因（仅assistant，stop/length/stopped）';
+COMMENT ON COLUMN "t_message".total_tokens       IS 'token总用量（仅assistant）';
+COMMENT ON COLUMN "t_message".create_time        IS '创建时间';
+
+CREATE INDEX "idx_message_conversation_id" ON "t_message" ("conversation_id");

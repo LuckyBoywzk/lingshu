@@ -15,6 +15,7 @@ import com.xiaokan.llm.model.Usage;
 import com.xiaokan.llm.streaming.ChatStreamListener;
 import com.xiaokan.llm.streaming.SseEvent;
 import com.xiaokan.llm.streaming.SseParser;
+import okhttp3.Call;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -25,6 +26,7 @@ import okio.BufferedSource;
 
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * OpenAI 兼容协议实现（DeepSeek / Qwen 等均为该格式）
@@ -52,14 +54,13 @@ public class OpenAiCompatChatClient implements ChatClient {
 
     @Override
     public void streamChat(ChatRequest request, ChatStreamListener listener) {
-        Request httpRequest = new Request.Builder()
-                .url(baseUrl)
-                .addHeader("Authorization", "Bearer " + apiKey)
-                .addHeader("Content-Type", "application/json")
-                .post(RequestBody.create(buildRequestBody(request).toString(), MediaType.get("application/json")))
-                .build();
+        Request httpRequest = buildRequest(request);
 
-        try (Response response = httpClient.newCall(httpRequest).execute()) {
+        // 把取消动作回传给业务层，用于"停止生成"场景中断上游请求
+        Call call = httpClient.newCall(httpRequest);
+        listener.onReady(call::cancel);
+
+        try (Response response = call.execute()) {
             ResponseBody body = response.body();
             if (!response.isSuccessful()) {
                 String errorBody = body == null ? "" : body.string();
@@ -75,6 +76,53 @@ public class OpenAiCompatChatClient implements ChatClient {
         } catch (LlmException e) {
             listener.onError(e);
         }
+    }
+
+    /**
+     * 构建上游 HTTP 请求（流式与同步共用）
+     */
+    private Request buildRequest(ChatRequest chatRequest) {
+        return new Request.Builder()
+                .url(baseUrl)
+                .addHeader("Authorization", "Bearer " + apiKey)
+                .addHeader("Content-Type", "application/json")
+                .post(RequestBody.create(buildRequestBody(chatRequest).toString(), MediaType.get("application/json")))
+                .build();
+    }
+
+    @Override
+    public String complete(ChatRequest request) {
+        // streamChat 是同步实现（execute + readStream 在当前线程跑完），
+        // 所以这里直接复用流式通道收集全文，不为 stream=false 写新的解析逻辑
+        StringBuilder content = new StringBuilder();
+        AtomicReference<Throwable> error = new AtomicReference<>();
+
+        streamChat(request, new ChatStreamListener() {
+            @Override
+            public void onChunk(ChatChunk chunk) {
+                if (chunk.getContent() != null) {
+                    content.append(chunk.getContent());
+                }
+            }
+
+            @Override
+            public void onComplete() {
+            }
+
+            @Override
+            public void onError(Throwable e) {
+                error.set(e);
+            }
+        });
+
+        Throwable cause = error.get();
+        if (cause != null) {
+            if (cause instanceof LlmException llmException) {
+                throw llmException;
+            }
+            throw new LlmException("同步请求异常: " + cause.getMessage(), cause);
+        }
+        return content.toString();
     }
 
     /**
