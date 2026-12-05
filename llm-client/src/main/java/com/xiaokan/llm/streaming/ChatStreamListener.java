@@ -8,6 +8,13 @@ import com.xiaokan.llm.model.ChatChunk;
 public interface ChatStreamListener {
 
     /**
+     * 上游请求已建立，回传取消动作（调用即中断上游 LLM 请求）。
+     * 业务层保存该动作即可实现"停止生成"；默认空实现保证既有代码兼容。
+     */
+    default void onReady(Runnable cancelAction) {
+    }
+
+    /**
      * 收到一个增量块
      */
     void onChunk(ChatChunk chunk);
