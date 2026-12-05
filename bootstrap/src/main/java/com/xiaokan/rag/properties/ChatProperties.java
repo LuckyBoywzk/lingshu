@@ -10,14 +10,14 @@ import org.springframework.context.annotation.Configuration;
 public class ChatProperties {
 
     /**
+     * 请求地址
+     */
+    private String baseUrl;
+
+    /**
      * 模型
      */
     private String model;
-
-    /**
-     * 请求地址
-     */
-    private String url;
 
     /**
      * API 密钥

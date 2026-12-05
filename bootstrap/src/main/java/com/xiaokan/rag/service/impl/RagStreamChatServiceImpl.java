@@ -1,63 +1,63 @@
 package com.xiaokan.rag.service.impl;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
+import com.xiaokan.llm.ChatClient;
+import com.xiaokan.llm.model.ChatChunk;
+import com.xiaokan.llm.model.ChatMessage;
+import com.xiaokan.llm.model.ChatRequest;
+import com.xiaokan.llm.streaming.ChatStreamListener;
 import com.xiaokan.rag.properties.ChatProperties;
 import com.xiaokan.rag.service.RagStreamChatService;
 import lombok.RequiredArgsConstructor;
-import okhttp3.*;
-import okio.BufferedSource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
-import java.util.concurrent.TimeUnit;
 
+/**
+ * Rag 流式聊天：业务编排 + SseEmitter 适配层。
+ * 协议细节全部下沉到 llm-client，这里只负责组装请求和转发回调。
+ */
 @Service
 @RequiredArgsConstructor
 public class RagStreamChatServiceImpl implements RagStreamChatService {
 
+    private final ChatClient chatClient;
     private final ChatProperties chatProperties;
 
     @Override
     public void streamChat(String conversationId, Boolean isThinking, String message, SseEmitter sseEmitter) {
-        JsonObject requestBody = new JsonObject();
-        requestBody.addProperty("model", chatProperties.getModel());
-        JsonArray arr = new JsonArray();
-        JsonObject messageObj = new JsonObject();
-        messageObj.addProperty("role", "user");
-        messageObj.addProperty("content", message);
-        arr.add(messageObj);
-        requestBody.add("messages", arr);
-        requestBody.addProperty("stream", true);
-        requestBody.addProperty("enable_thinking", isThinking);
-        requestBody.addProperty("temperature", 0.5);
-        requestBody.addProperty("apiKey", chatProperties.getApiKey());
-
-        OkHttpClient client = new OkHttpClient.Builder()
-                .connectTimeout(10, TimeUnit.MINUTES)
+        ChatRequest request = ChatRequest.builder()
+                .model(chatProperties.getModel())
+                .addMessage(ChatMessage.user(message))
+                .stream(true)
+                .enableThinking(isThinking)
+                .temperature(0.5)
                 .build();
 
-        Request request = new Request.Builder()
-                .url(chatProperties.getUrl())
-                .addHeader("Authorization", "Bearer " + chatProperties.getApiKey())
-                .addHeader("Content-Type", "application/json")
-                .post(RequestBody.create(requestBody.toString(), MediaType.get("application/json")))
-                .build();
-
-        try {
-            Response response = client.newCall(request).execute();
-            ResponseBody body = response.body();
-            BufferedSource source = body.source();
-            while (true) {
-                String line = source.readUtf8Line();
-                if (line == null) {
-                    break;
+        chatClient.streamChat(request, new ChatStreamListener() {
+            @Override
+            public void onChunk(ChatChunk chunk) {
+                // 思考内容暂不推给前端，只推正文增量；后续需要分开渲染时再区分事件名
+                if (chunk.getContent() == null) {
+                    return;
                 }
-                sseEmitter.send(line);
+                try {
+                    sseEmitter.send(chunk.getContent());
+                } catch (IOException e) {
+                    // 前端断开连接，结束推送
+                    sseEmitter.completeWithError(e);
+                }
             }
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+
+            @Override
+            public void onComplete() {
+                sseEmitter.complete();
+            }
+
+            @Override
+            public void onError(Throwable error) {
+                sseEmitter.completeWithError(error);
+            }
+        });
     }
 }

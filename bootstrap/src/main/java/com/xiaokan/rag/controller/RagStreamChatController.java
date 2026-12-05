@@ -21,7 +21,8 @@ public class RagStreamChatController {
     public SseEmitter chat(@RequestParam(required = false) String conversationId,
                            @RequestParam(defaultValue = "false", required = false) Boolean isThinking,
                            String message) {
-        SseEmitter sseEmitter = new SseEmitter();
+        // 0L 表示永不超时，长对话（尤其是深度思考）不会被容器掐断
+        SseEmitter sseEmitter = new SseEmitter(0L);
         ragStreamChatService.streamChat(conversationId, isThinking, message, sseEmitter);
         return sseEmitter;
     }
