@@ -18,6 +18,12 @@
     </properties>
 
     <dependencies>
+        <!-- Web 相关通用组件（GlobalExceptionHandler 等）需要 Spring MVC -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>cn.hutool</groupId>
             <artifactId>hutool-all</artifactId>

@@ -40,6 +40,6 @@ rustfs:
 
 rag:
   chat:
+    base-url: https://api.siliconflow.cn/v1/chat/completions
     model: deepseek-ai/DeepSeek-V4-Flash
-    url: https://api.siliconflow.cn/v1/chat/completions
     api-key: sk-etnlllmdctdfamofssnvetshcqownvrmyrcpjeguvjirzbtr
