@@ -136,7 +136,6 @@ public class RagStreamChatServiceImpl implements RagStreamChatService {
         messageDO.setConversationId(conversationId);
         messageDO.setRole(Role.USER.getValue());
         messageDO.setContent(message);
-        messageDO.setCreateTime(LocalDateTime.now());
         messageMapper.insert(messageDO);
         return messageDO.getId();
     }

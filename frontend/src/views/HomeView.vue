@@ -2,13 +2,14 @@
 /**
  * 首页：左侧会话列表 + 右侧对话区，基于 SSE 的流式输出
  *
- * 会话列表为纯前端内存数据（后端暂无会话列表查询接口），
- * 会话 ID 与标题从 meta / finish 事件中回填
+ * 会话列表来自后端 /conversation 接口；消息仅保存在内存中
+ * （后端暂无历史回显接口），会话 ID 与标题从 meta / finish 事件中回填
  */
-import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { logout } from '@/api/auth'
 import { getUser } from '@/auth/session'
+import { deleteConversation, listConversations, renameConversation, type ConversationVO } from '@/api/conversation'
 import {
   cancelChat,
   connectChatStream,
@@ -31,16 +32,23 @@ interface ChatMessage {
   /** 思考块是否展开 */
   reasoningOpen: boolean
   status: MessageStatus
+  /** 打字机已渲染的正文字符数（仅 assistant，收尾时一次性补齐） */
+  renderedLen: number
+  /** 打字机已渲染的思考字符数（仅 assistant） */
+  renderedReasoningLen: number
+  /** 思考用时（毫秒），正文开始输出时记录；null 表示未记录 */
+  thinkMs: number | null
 }
 
-interface ConversationItem {
-  id: string
-  title: string
+interface ConversationItem extends ConversationVO {
+  /** 本会话内存中的消息（后端暂无历史回显接口，仅当前页面生命周期内可见） */
   messages: ChatMessage[]
 }
 
-/** 内存会话列表，刷新后清空 */
+/** 会话列表：进入页面时从后端加载，消息部分为内存数据 */
 const conversations = ref<ConversationItem[]>([])
+/** 会话列表加载中 */
+const loadingList = ref(false)
 /** 当前激活的会话 ID，null 表示未开始对话（空态） */
 const activeId = ref<string | null>(null)
 
@@ -70,7 +78,73 @@ function scrollToBottom(): void {
   })
 }
 
+// ==================== 打字机效果 ====================
+
+/** 打字机刷新间隔（毫秒） */
+const TYPE_INTERVAL = 30
+/** 打字机定时器句柄，null 表示未运行 */
+let typeTimer: number | null = null
+/** 当前正在流式输出的 assistant 消息引用 */
+let streamingAssistant: ChatMessage | null = null
+
+/** 单次刷新渲染的字符数：积压越多渲染越快，保证长文本能追上流式速度 */
+function typeStep(pending: number): number {
+  return Math.max(1, Math.ceil(pending / 8))
+}
+
+function startTypewriter(): void {
+  if (typeTimer !== null) return
+  typeTimer = window.setInterval(() => {
+    const msg = streamingAssistant
+    if (!msg) return
+    let changed = false
+    if (msg.renderedReasoningLen < msg.reasoning.length) {
+      msg.renderedReasoningLen = Math.min(
+        msg.reasoning.length,
+        msg.renderedReasoningLen + typeStep(msg.reasoning.length - msg.renderedReasoningLen),
+      )
+      changed = true
+    }
+    if (msg.renderedLen < msg.content.length) {
+      msg.renderedLen = Math.min(
+        msg.content.length,
+        msg.renderedLen + typeStep(msg.content.length - msg.renderedLen),
+      )
+      changed = true
+    }
+    if (changed) scrollToBottom()
+  }, TYPE_INTERVAL)
+}
+
+function stopTypewriter(): void {
+  if (typeTimer !== null) {
+    clearInterval(typeTimer)
+    typeTimer = null
+  }
+}
+
+/** 思考用时展示文案（秒，保底 1 秒） */
+function formatThinkTime(msg: ChatMessage): string {
+  if (msg.thinkMs == null) return ''
+  return String(Math.max(1, Math.round(msg.thinkMs / 1000)))
+}
+
 // ==================== 会话列表交互 ====================
+
+/** 进入页面时从后端加载会话列表；失败不阻塞主界面，侧栏展示空态 */
+async function loadConversations(): Promise<void> {
+  loadingList.value = true
+  try {
+    const list = await listConversations()
+    conversations.value = list.map((c) => ({ ...c, messages: [] }))
+  } catch {
+    conversations.value = []
+  } finally {
+    loadingList.value = false
+  }
+}
+
+onMounted(loadConversations)
 
 /** 开始新对话：仅切回空态，会话在首次发送时才真正创建 */
 function newConversation(): void {
@@ -78,10 +152,62 @@ function newConversation(): void {
   activeId.value = null
 }
 
-/** 切换会话；流式输出中禁止切换，避免更新错乱 */
+/**
+ * 切换会话；流式输出中禁止切换，避免更新错乱。
+ * 目标会话的消息若不在内存中（如刚刷新页面）则展示空态，历史回显待后端接口
+ */
 function switchConversation(conv: ConversationItem): void {
   if (streaming.value || conv.id === activeId.value) return
   activeId.value = conv.id
+}
+
+// ==================== 重命名与删除 ====================
+
+/** 正在重命名的会话 ID，null 表示无重命名操作 */
+const editingId = ref<string | null>(null)
+const editingTitle = ref('')
+const renameInputEl = ref<HTMLInputElement | null>(null)
+
+function startRename(conv: ConversationItem): void {
+  if (streaming.value || !conv.id) return
+  editingId.value = conv.id
+  editingTitle.value = conv.title
+  void nextTick(() => renameInputEl.value?.focus())
+}
+
+function cancelRename(): void {
+  editingId.value = null
+}
+
+/** 提交重命名：标题为空视为取消，成功后更新列表项标题 */
+async function confirmRename(): Promise<void> {
+  const id = editingId.value
+  const title = editingTitle.value.trim()
+  editingId.value = null
+  if (!id || !title) return
+  const conv = conversations.value.find((c) => c.id === id)
+  if (!conv || title === conv.title) return
+  try {
+    await renameConversation(id, title)
+    conv.title = title
+  } catch {
+    // 重命名失败保持原标题
+  }
+}
+
+/** 删除会话：成功后移出列表，若删除的是当前会话则切回空态 */
+async function handleDelete(conv: ConversationItem): Promise<void> {
+  if (streaming.value || !conv.id) return
+  if (!window.confirm(`确定删除会话「${conv.title}」吗？`)) return
+  try {
+    await deleteConversation(conv.id)
+    conversations.value = conversations.value.filter((c) => c.id !== conv.id)
+    if (activeId.value === conv.id) {
+      activeId.value = null
+    }
+  } catch {
+    // 删除失败保持列表不变
+  }
 }
 
 // ==================== 流式对话 ====================
@@ -91,28 +217,40 @@ function sendMessage(): void {
   if (!text || streaming.value) return
 
   // 无激活会话时新建，并立即进列表（标题先用兜底，finish 时更新）。
-  // 必须用 reactive 包装：SSE 回调持有的是这里的引用，原始对象上的
-  // 属性修改会绕过响应式代理，导致流式内容不触发渲染、收尾时一次性显示
   let conv = activeConversation.value
   if (!conv) {
-    conv = reactive({ id: '', title: '新对话', messages: [] })
-    conversations.value.push(conv)
+    // 必须用 reactive 包装：SSE 回调持有的是这里的引用，原始对象上的
+    // 属性修改会绕过响应式代理，导致流式内容不触发渲染、收尾时一次性显示
+    conv = reactive({ id: '', title: '新对话', status: 'generating', createTime: '', messages: [] })
+    // 新会话置顶，与后端列表的时间倒序保持一致
+    conversations.value.unshift(conv)
     activeId.value = conv.id
   }
 
-  conv.messages.push({ role: 'user', content: text, reasoning: '', reasoningOpen: false, status: 'done' })
-  const assistant = reactive<ChatMessage>({ role: 'assistant', content: '', reasoning: '', reasoningOpen: false, status: 'streaming' })
+  conv.messages.push({ role: 'user', content: text, reasoning: '', reasoningOpen: false, status: 'done', renderedLen: 0, renderedReasoningLen: 0, thinkMs: null })
+  const assistant = reactive<ChatMessage>({ role: 'assistant', content: '', reasoning: '', reasoningOpen: false, status: 'streaming', renderedLen: 0, renderedReasoningLen: 0, thinkMs: null })
   conv.messages.push(assistant)
 
   input.value = ''
   streaming.value = true
   terminalReceived = false
   streamingConversation = conv
+  streamingAssistant = assistant
+  const thinkStartedAt = Date.now()
+  startTypewriter()
 
   const finalize = (status: MessageStatus) => {
+    // 打字机收尾：剩余未渲染内容一次性补齐，避免定格式截断
+    assistant.renderedReasoningLen = assistant.reasoning.length
+    assistant.renderedLen = assistant.content.length
+    if (assistant.reasoning && assistant.thinkMs == null) {
+      assistant.thinkMs = Date.now() - thinkStartedAt
+    }
     assistant.status = status
     streaming.value = false
     streamingConversation = null
+    streamingAssistant = null
+    stopTypewriter()
   }
 
   source = connectChatStream(
@@ -128,11 +266,18 @@ function sendMessage(): void {
         }
       },
       onReasoning(e) {
+        // 思考开始时自动展开思考块，实时展示思考过程
+        if (!assistant.content && !assistant.reasoningOpen) {
+          assistant.reasoningOpen = true
+        }
         assistant.reasoning += e.content
         scrollToBottom()
       },
       onMessage(e) {
-        // 正文开始输出后自动收起思考块
+        // 正文开始输出：记录思考用时，并自动收起思考块
+        if (assistant.reasoning && assistant.thinkMs == null) {
+          assistant.thinkMs = Date.now() - thinkStartedAt
+        }
         if (assistant.reasoning && assistant.reasoningOpen) {
           assistant.reasoningOpen = false
         }
@@ -258,9 +403,27 @@ async function handleLogout(): Promise<void> {
             :title="conv.title"
             @click="switchConversation(conv)"
           >
-            <span class="conv-title">{{ conv.title }}</span>
+            <input
+              v-if="editingId === conv.id"
+              ref="renameInputEl"
+              v-model="editingTitle"
+              class="conv-rename-input"
+              @click.stop
+              @keydown.enter.prevent="confirmRename"
+              @keydown.esc.prevent="cancelRename"
+              @blur="confirmRename"
+            />
+            <template v-else>
+              <span class="conv-title">{{ conv.title }}</span>
+              <span v-if="conv.id" class="conv-actions">
+                <button class="conv-action" title="重命名" @click.stop="startRename(conv)">✎</button>
+                <button class="conv-action" title="删除" @click.stop="handleDelete(conv)">✕</button>
+              </span>
+            </template>
           </div>
-          <div v-if="!conversations.length" class="conv-empty">暂无会话</div>
+          <div v-if="!conversations.length" class="conv-empty">
+            {{ loadingList ? '加载中…' : '暂无会话' }}
+          </div>
         </div>
       </aside>
 
@@ -279,20 +442,28 @@ async function handleLogout(): Promise<void> {
             :class="msg.role"
           >
             <div class="bubble">
-              <!-- 思考过程块 -->
+              <!-- 思考过程块（可折叠） -->
               <div
                 v-if="msg.role === 'assistant' && msg.reasoning"
                 class="reasoning"
                 :class="{ open: msg.reasoningOpen }"
               >
                 <div class="reasoning-head" @click="msg.reasoningOpen = !msg.reasoningOpen">
-                  <span>{{ msg.status === 'streaming' && !msg.content ? '思考中…' : '已深度思考' }}</span>
+                  <span class="reasoning-label" :class="{ thinking: msg.status === 'streaming' && !msg.content }">
+                    <span class="reasoning-icon">✳</span>
+                    <template v-if="msg.status === 'streaming' && !msg.content">思考中…</template>
+                    <template v-else>已思考<template v-if="msg.thinkMs != null">（用时 {{ formatThinkTime(msg) }} 秒）</template></template>
+                  </span>
                   <span class="reasoning-arrow">▾</span>
                 </div>
-                <div v-show="msg.reasoningOpen" class="reasoning-body">{{ msg.reasoning }}</div>
+                <div v-show="msg.reasoningOpen" class="reasoning-body">{{ msg.reasoning.slice(0, msg.renderedReasoningLen) }}</div>
               </div>
-              <!-- 正文 -->
-              <div class="msg-content">{{ msg.content || (msg.status === 'streaming' && !msg.reasoning ? '正在思考…' : '') }}</div>
+              <!-- 正文（打字机逐字渲染） -->
+              <div class="msg-content">
+                <template v-if="msg.role === 'user'">{{ msg.content }}</template>
+                <template v-else-if="msg.content">{{ msg.content.slice(0, msg.renderedLen) }}<span v-if="msg.status === 'streaming'" class="type-cursor"></span></template>
+                <template v-else-if="msg.status === 'streaming' && !msg.reasoning">正在思考…<span class="type-cursor"></span></template>
+              </div>
             </div>
           </div>
         </div>
@@ -441,6 +612,10 @@ async function handleLogout(): Promise<void> {
 }
 
 .conv-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
   padding: 10px 12px;
   border-radius: 8px;
   cursor: pointer;
@@ -467,6 +642,54 @@ async function handleLogout(): Promise<void> {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* 悬浮才显示的会话操作按钮 */
+.conv-actions {
+  display: inline-flex;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.conv-item:hover .conv-actions {
+  opacity: 1;
+}
+
+.conv-action {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #86909c;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.conv-action:hover {
+  background: #e5e6eb;
+  color: #1f2329;
+}
+
+.conv-rename-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid #4d6bfe;
+  border-radius: 6px;
+  outline: none;
+  font-size: 13px;
+  color: #1f2329;
+  font-family: inherit;
+  background: #fff;
 }
 
 .conv-empty {
@@ -543,28 +766,50 @@ async function handleLogout(): Promise<void> {
   border: 1px solid #e5e7eb;
 }
 
-/* 思考过程块 */
+/* 思考过程块（DeepSeek 风格：标题行 + 左侧竖线正文） */
 
 .reasoning {
   margin-bottom: 8px;
-  border-radius: 8px;
-  background: #f7f8fa;
-  border: 1px solid #e5e7eb;
-  overflow: hidden;
 }
 
 .reasoning-head {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 6px 10px;
+  gap: 4px;
   font-size: 13px;
-  color: #86909c;
+  color: #8a8f99;
   cursor: pointer;
   user-select: none;
+  padding: 2px 0;
+}
+
+.reasoning-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.reasoning-label.thinking {
+  animation: think-pulse 1.2s ease-in-out infinite;
+}
+
+.reasoning-icon {
+  color: #4d6bfe;
+  font-size: 13px;
+}
+
+@keyframes think-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 
 .reasoning-arrow {
+  font-size: 11px;
   transition: transform 0.2s;
 }
 
@@ -573,14 +818,34 @@ async function handleLogout(): Promise<void> {
 }
 
 .reasoning-body {
-  padding: 8px 10px;
+  margin-top: 4px;
+  margin-left: 5px;
+  border-left: 2px solid #e5e7eb;
+  padding: 2px 0 2px 12px;
   font-size: 13px;
-  line-height: 1.7;
+  line-height: 1.8;
   color: #6b7280;
   white-space: pre-wrap;
-  border-top: 1px solid #e5e7eb;
   max-height: 300px;
   overflow-y: auto;
+}
+
+/* 打字机光标 */
+
+.type-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: currentColor;
+  animation: cursor-blink 0.9s step-start infinite;
+}
+
+@keyframes cursor-blink {
+  50% {
+    opacity: 0;
+  }
 }
 
 /* ==================== 输入框 ==================== */
