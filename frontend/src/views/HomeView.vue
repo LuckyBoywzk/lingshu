@@ -2,14 +2,16 @@
 /**
  * 首页：左侧会话列表 + 右侧对话区，基于 SSE 的流式输出
  *
- * 会话列表来自后端 /conversation 接口；消息仅保存在内存中
- * （后端暂无历史回显接口），会话 ID 与标题从 meta / finish 事件中回填
+ * 会话列表来自后端 /conversation 接口；点击会话时从 /message 接口
+ * 拉取聊天历史回显，流式过程中的消息仍由内存承载，
+ * 会话 ID 与标题从 meta / finish 事件中回填
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { logout } from '@/api/auth'
 import { getUser } from '@/auth/session'
 import { deleteConversation, listConversations, renameConversation, type ConversationVO } from '@/api/conversation'
+import { listMessages, type MessageVO } from '@/api/message'
 import {
   cancelChat,
   connectChatStream,
@@ -41,11 +43,13 @@ interface ChatMessage {
 }
 
 interface ConversationItem extends ConversationVO {
-  /** 本会话内存中的消息（后端暂无历史回显接口，仅当前页面生命周期内可见） */
+  /** 会话的消息：流式消息由内存承载，历史消息点击会话时从后端拉取 */
   messages: ChatMessage[]
+  /** 历史消息是否已从后端加载（加载失败保持 false，下次点击重试） */
+  historyLoaded: boolean
 }
 
-/** 会话列表：进入页面时从后端加载，消息部分为内存数据 */
+/** 会话列表：进入页面时从后端加载 */
 const conversations = ref<ConversationItem[]>([])
 /** 会话列表加载中 */
 const loadingList = ref(false)
@@ -136,7 +140,7 @@ async function loadConversations(): Promise<void> {
   loadingList.value = true
   try {
     const list = await listConversations()
-    conversations.value = list.map((c) => ({ ...c, messages: [] }))
+    conversations.value = list.map((c) => ({ ...c, messages: [], historyLoaded: false }))
   } catch {
     conversations.value = []
   } finally {
@@ -154,11 +158,42 @@ function newConversation(): void {
 
 /**
  * 切换会话；流式输出中禁止切换，避免更新错乱。
- * 目标会话的消息若不在内存中（如刚刷新页面）则展示空态，历史回显待后端接口
+ * 目标会话的历史消息未加载时从后端拉取回显
  */
 function switchConversation(conv: ConversationItem): void {
   if (streaming.value || conv.id === activeId.value) return
   activeId.value = conv.id
+  if (conv.id && !conv.historyLoaded) {
+    void loadHistory(conv)
+  }
+}
+
+// ==================== 聊天历史回显 ====================
+
+/** 后端历史消息转前端消息模型：历史消息直接完整渲染，无打字机 */
+function mapHistoryMessage(m: MessageVO): ChatMessage {
+  return {
+    role: m.role === 'user' ? 'user' : 'assistant',
+    content: m.content ?? '',
+    reasoning: m.reasoningContent ?? '',
+    reasoningOpen: false,
+    status: 'done',
+    renderedLen: (m.content ?? '').length,
+    renderedReasoningLen: (m.reasoningContent ?? '').length,
+    thinkMs: null,
+  }
+}
+
+/** 拉取会话聊天历史；失败保持空态，historyLoaded 不置位以便下次点击重试 */
+async function loadHistory(conv: ConversationItem): Promise<void> {
+  try {
+    const history = await listMessages(conv.id)
+    conv.messages = history.map(mapHistoryMessage)
+    conv.historyLoaded = true
+    scrollToBottom()
+  } catch {
+    // 加载失败保持空态
+  }
 }
 
 // ==================== 重命名与删除 ====================
@@ -221,7 +256,7 @@ function sendMessage(): void {
   if (!conv) {
     // 必须用 reactive 包装：SSE 回调持有的是这里的引用，原始对象上的
     // 属性修改会绕过响应式代理，导致流式内容不触发渲染、收尾时一次性显示
-    conv = reactive({ id: '', title: '新对话', status: 'generating', createTime: '', messages: [] })
+    conv = reactive({ id: '', title: '新对话', status: 'generating', createTime: '', messages: [], historyLoaded: true })
     // 新会话置顶，与后端列表的时间倒序保持一致
     conversations.value.unshift(conv)
     activeId.value = conv.id

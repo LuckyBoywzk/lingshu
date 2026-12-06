@@ -5,12 +5,10 @@ import com.xiaokan.error.ErrorCode;
 import com.xiaokan.llm.ChatClient;
 import com.xiaokan.llm.model.ChatMessage;
 import com.xiaokan.llm.model.ChatRequest;
-import com.xiaokan.llm.model.Role;
 import com.xiaokan.rag.dao.entity.ConversationDO;
-import com.xiaokan.rag.dao.entity.MessageDO;
-import com.xiaokan.rag.dao.mapper.MessageMapper;
 import com.xiaokan.rag.properties.ChatProperties;
 import com.xiaokan.rag.service.ConversationService;
+import com.xiaokan.rag.service.MessageService;
 import com.xiaokan.rag.service.RagStreamChatService;
 import com.xiaokan.rag.sse.ChatEventType;
 import com.xiaokan.rag.sse.ChatSseSender;
@@ -25,7 +23,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.time.LocalDateTime;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -46,7 +43,7 @@ public class RagStreamChatServiceImpl implements RagStreamChatService {
     private final GenerationTaskRegistry taskRegistry;
     private final ConversationService conversationService;
     private final ChatStreamHandler chatStreamHandler;
-    private final MessageMapper messageMapper;
+    private final MessageService messageService;
     private final ExecutorService chatGenerationExecutor;
 
     @Override
@@ -57,7 +54,7 @@ public class RagStreamChatServiceImpl implements RagStreamChatService {
         // 依赖请求线程的 UserContext（ThreadLocal），必须在 handler 返回前做完
         ConversationDO conversation = conversationService.getOrCreateOwned(conversationId);
         boolean isNewConversation = conversationId == null || conversationId.isBlank();
-        String messageId = persistUserMessage(conversation.getId(), message);
+        String messageId = messageService.persistUserMessage(conversation.getId(), message);
 
         // ==================== 2. 异步生成（虚拟线程） ====================
         chatGenerationExecutor.execute(() ->
@@ -126,17 +123,5 @@ public class RagStreamChatServiceImpl implements RagStreamChatService {
         // 3. task.cancel() 后返回 true；生成线程会在 onError 里感知 canceled 标志走优雅收尾
         task.cancel();
         return true;
-    }
-
-    /**
-     * 用户消息落库，返回回填的消息 ID
-     */
-    private String persistUserMessage(String conversationId, String message) {
-        MessageDO messageDO = new MessageDO();
-        messageDO.setConversationId(conversationId);
-        messageDO.setRole(Role.USER.getValue());
-        messageDO.setContent(message);
-        messageMapper.insert(messageDO);
-        return messageDO.getId();
     }
 }
