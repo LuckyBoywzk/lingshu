@@ -2,15 +2,13 @@ package com.xiaokan.rag.stream;
 
 import com.xiaokan.error.ErrorCode;
 import com.xiaokan.llm.model.ChatChunk;
-import com.xiaokan.llm.model.Role;
 import com.xiaokan.llm.model.Usage;
 import com.xiaokan.llm.streaming.ChatStreamListener;
 import com.xiaokan.rag.dao.entity.ConversationDO;
-import com.xiaokan.rag.dao.entity.MessageDO;
-import com.xiaokan.rag.dao.mapper.MessageMapper;
 import com.xiaokan.rag.enums.ConversationStatus;
 import com.xiaokan.rag.service.ChatTitleGenerator;
 import com.xiaokan.rag.service.ConversationService;
+import com.xiaokan.rag.service.MessageService;
 import com.xiaokan.rag.sse.ChatEventType;
 import com.xiaokan.rag.sse.payload.CanceledEvent;
 import com.xiaokan.rag.sse.payload.DeltaEvent;
@@ -31,7 +29,7 @@ import org.springframework.stereotype.Component;
 public class ChatStreamHandler {
 
     private final ConversationService conversationService;
-    private final MessageMapper messageMapper;
+    private final MessageService messageService;
     private final GenerationTaskRegistry taskRegistry;
     private final ChatTitleGenerator titleGenerator;
 
@@ -100,14 +98,12 @@ public class ChatStreamHandler {
         Usage usage = ctx.getUsage();
 
         // assistant 回复落库
-        MessageDO answerMessage = new MessageDO();
-        answerMessage.setConversationId(handle.getConversation().getId());
-        answerMessage.setRole(Role.ASSISTANT.getValue());
-        answerMessage.setContent(ctx.getAnswerText());
-        answerMessage.setReasoningContent(ctx.getReasoningText());
-        answerMessage.setFinishReason(finishReason);
-        answerMessage.setTotalTokens(usage != null ? usage.getTotalTokens() : null);
-        messageMapper.insert(answerMessage);
+        messageService.persistAssistantMessage(
+                handle.getConversation().getId(),
+                ctx.getAnswerText(),
+                ctx.getReasoningText(),
+                finishReason,
+                usage != null ? usage.getTotalTokens() : null);
 
         // 生成最终标题（仅新会话；生成失败内部退回兜底标题），并更新会话
         ConversationDO conversation = handle.getConversation();
@@ -137,14 +133,12 @@ public class ChatStreamHandler {
         conversationService.update(conversation);
 
         // 中断时收不到 finish 帧和 usage 帧，finishReason 固定记 stopped，不做 LLM 标题生成
-        MessageDO msg = new MessageDO();
-        msg.setConversationId(conversation.getId());
-        msg.setRole(Role.ASSISTANT.getValue());
-        msg.setContent(ctx.getAnswerText());
-        msg.setReasoningContent(ctx.getReasoningText());
-        msg.setFinishReason("stopped");
-        msg.setTotalTokens(ctx.getUsage() != null ? ctx.getUsage().getTotalTokens() : null);
-        messageMapper.insert(msg);
+        messageService.persistAssistantMessage(
+                conversation.getId(),
+                ctx.getAnswerText(),
+                ctx.getReasoningText(),
+                "stopped",
+                ctx.getUsage() != null ? ctx.getUsage().getTotalTokens() : null);
 
         handle.getSender().send(ChatEventType.CANCELED, CanceledEvent.builder().build());
         cleanup(handle);
