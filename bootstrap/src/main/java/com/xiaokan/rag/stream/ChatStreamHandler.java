@@ -21,8 +21,6 @@ import com.xiaokan.rag.task.GenerationTaskRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDateTime;
-
 /**
  * 流式监听器工厂：承接 ChatStreamListener 的全部回调与三种收尾逻辑，
  * 让 RagStreamChatServiceImpl 只保留编排职责。
@@ -109,7 +107,6 @@ public class ChatStreamHandler {
         answerMessage.setReasoningContent(ctx.getReasoningText());
         answerMessage.setFinishReason(finishReason);
         answerMessage.setTotalTokens(usage != null ? usage.getTotalTokens() : null);
-        answerMessage.setCreateTime(LocalDateTime.now());
         messageMapper.insert(answerMessage);
 
         // 生成最终标题（仅新会话；生成失败内部退回兜底标题），并更新会话
@@ -147,7 +144,6 @@ public class ChatStreamHandler {
         msg.setReasoningContent(ctx.getReasoningText());
         msg.setFinishReason("stopped");
         msg.setTotalTokens(ctx.getUsage() != null ? ctx.getUsage().getTotalTokens() : null);
-        msg.setCreateTime(LocalDateTime.now());
         messageMapper.insert(msg);
 
         handle.getSender().send(ChatEventType.CANCELED, CanceledEvent.builder().build());
