@@ -19,7 +19,7 @@ public class AuthServiceImpl implements AuthService {
 
     private final UserMapper userMapper;
 
-    private static final String DEFAULT_AVATAR = "https://mental-health-1234.oss-cn-hangzhou.aliyuncs.com/%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_2026-11-21_165605_430.jpg";
+    private static final String DEFAULT_AVATAR = "https://static.deepseek.com/user-avatar/yoQyEO7rbu11QYvFMDP-oJjt";
 
     @Override
     public LoginVO login(LoginRequest loginRequest) {
