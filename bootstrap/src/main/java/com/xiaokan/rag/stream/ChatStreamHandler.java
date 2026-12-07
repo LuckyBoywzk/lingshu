@@ -17,6 +17,7 @@ import com.xiaokan.rag.sse.payload.FinishEvent;
 import com.xiaokan.rag.task.ConversationContext;
 import com.xiaokan.rag.task.GenerationTaskRegistry;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Component;
  * 让 RagStreamChatServiceImpl 只保留编排职责。
  * 终态契约：finish / canceled / error 三者之一收尾后再 complete()。
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ChatStreamHandler {
@@ -50,15 +52,15 @@ public class ChatStreamHandler {
                 boolean send = true;
                 // 思考增量 → reasoning 事件
                 if (chunk.getReasoningContent() != null) {
+                    ctx.markReasoningStart();
                     ctx.appendReasoning(chunk.getReasoningContent());
-                    send = handle.getSender().send(ChatEventType.REASONING,
-                            DeltaEvent.builder().content(chunk.getReasoningContent()).build());
+                    send = sendChunk(handle, ChatEventType.REASONING, chunk.getReasoningContent());
                 }
                 // 正文增量 → message 事件
                 if (chunk.getContent() != null) {
+                    ctx.settleReasoningTime();
                     ctx.appendAnswer(chunk.getContent());
-                    send = handle.getSender().send(ChatEventType.MESSAGE,
-                            DeltaEvent.builder().content(chunk.getContent()).build());
+                    send = sendChunk(handle, ChatEventType.MESSAGE, chunk.getContent());
                 }
                 if (chunk.getFinishReason() != null) {
                     ctx.setFinishReason(chunk.getFinishReason());
@@ -89,6 +91,34 @@ public class ChatStreamHandler {
     }
 
     /**
+     * 分段发送增量内容：按码点（而非 char）切分，每段最多 5 个字符，
+     * 避免把 emoji 等代理对截成两半产生乱码
+     */
+    private boolean sendChunk(ChatStreamHandle handle, ChatEventType chatEventType, String content) {
+        StringBuilder dataBuffer = new StringBuilder();
+        int idx = 0;
+        int count = 0;
+        while (idx < content.length()) {
+            int codePoint = content.codePointAt(idx);
+            dataBuffer.appendCodePoint(codePoint);
+            idx += Character.charCount(codePoint);
+            count++;
+            if (count >= 5) {
+                // 断连即停：不再发送剩余分段，返回 false 交给调用方中断上游
+                if (!handle.getSender().send(chatEventType, DeltaEvent.builder().content(dataBuffer.toString()).build())) {
+                    return false;
+                }
+                dataBuffer.setLength(0);
+                count = 0;
+            }
+        }
+        if (!dataBuffer.isEmpty()) {
+            return handle.getSender().send(chatEventType, DeltaEvent.builder().content(dataBuffer.toString()).build());
+        }
+        return true;
+    }
+
+    /**
      * 正常收尾：回复落库 → 标题生成 → 会话状态 → finish 事件 → 清理
      */
     private void finishNormally(ChatStreamHandle handle) {
@@ -102,6 +132,7 @@ public class ChatStreamHandler {
                 handle.getConversation().getId(),
                 ctx.getAnswerText(),
                 ctx.getReasoningText(),
+                ctx.getReasoningTime(),
                 finishReason,
                 usage != null ? usage.getTotalTokens() : null);
 
@@ -133,10 +164,13 @@ public class ChatStreamHandler {
         conversationService.update(conversation);
 
         // 中断时收不到 finish 帧和 usage 帧，finishReason 固定记 stopped，不做 LLM 标题生成
+        // 若取消发生在思考阶段（从未收到正文增量），此处兜底结算思考耗时
+        ctx.settleReasoningTime();
         messageService.persistAssistantMessage(
                 conversation.getId(),
                 ctx.getAnswerText(),
                 ctx.getReasoningText(),
+                ctx.getReasoningTime(),
                 "stopped",
                 ctx.getUsage() != null ? ctx.getUsage().getTotalTokens() : null);
 
@@ -145,16 +179,17 @@ public class ChatStreamHandler {
     }
 
     /**
-     * 异常收尾：会话状态 → error 事件 → 清理
+     * 异常收尾：完整异常仅落后端日志，前端只提示简短文案（避免暴露堆栈/SQL 等内部细节）
      */
     private void finishError(ChatStreamHandle handle, Throwable error) {
+        log.error("流式生成异常 conversationId={}", handle.getConversation().getId(), error);
         ConversationDO conversation = handle.getConversation();
         conversation.setStatus(ConversationStatus.FAILED.getValue());
         conversationService.update(conversation);
 
         handle.getSender().send(ChatEventType.ERROR, ErrorEvent.builder()
                 .code(ErrorCode.INTERNAL_ERROR.getCode())
-                .message(error.getMessage())
+                .message("生成失败，请稍后重试")
                 .build());
         cleanup(handle);
     }

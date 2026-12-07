@@ -12,6 +12,8 @@ export interface MessageVO {
   content: string
   /** 思考内容（仅 assistant，开启思考时才有） */
   reasoningContent?: string | null
+  /** 思考耗时（仅 assistant，单位秒；未思考为 null 或 0） */
+  reasoningTime?: number | null
   /** 结束原因（仅 assistant） */
   finishReason?: string | null
   createTime: string

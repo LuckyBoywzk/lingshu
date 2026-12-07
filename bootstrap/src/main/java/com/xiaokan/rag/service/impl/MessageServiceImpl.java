@@ -36,13 +36,14 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    public String persistAssistantMessage(String conversationId, String content,
-                                          String reasoningContent, String finishReason, Integer totalTokens) {
+    public String persistAssistantMessage(String conversationId, String content, String reasoningContent,
+                                          Integer reasoningTime, String finishReason, Integer totalTokens) {
         MessageDO messageDO = new MessageDO();
         messageDO.setConversationId(conversationId);
         messageDO.setRole(Role.ASSISTANT.getValue());
         messageDO.setContent(content);
         messageDO.setReasoningContent(reasoningContent);
+        messageDO.setReasoningTime(reasoningTime);
         messageDO.setFinishReason(finishReason);
         messageDO.setTotalTokens(totalTokens);
         messageMapper.insert(messageDO);

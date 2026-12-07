@@ -42,6 +42,7 @@ public class MessageController {
                         .role(messageDO.getRole())
                         .content(messageDO.getContent())
                         .reasoningContent(messageDO.getReasoningContent())
+                        .reasoningTime(messageDO.getReasoningTime())
                         .finishReason(messageDO.getFinishReason())
                         .createTime(messageDO.getCreateTime())
                         .build()

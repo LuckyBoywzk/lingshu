@@ -26,12 +26,13 @@ public interface MessageService {
      * @param conversationId 会话ID
      * @param content 回复正文
      * @param reasoningContent 思考内容（可为 null）
+     * @param reasoningTime 思考时长（秒，可为 null）
      * @param finishReason 结束原因（stop/length/stopped，可为 null）
      * @param totalTokens token 总用量（可为 null）
      * @return 消息 ID
      */
     String persistAssistantMessage(String conversationId, String content,
-                                   String reasoningContent, String finishReason, Integer totalTokens);
+                                   String reasoningContent, Integer reasoningTime, String finishReason, Integer totalTokens);
 
     /**
      * 消息点赞（预留，功能后续实现）

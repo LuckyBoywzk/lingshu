@@ -40,6 +40,11 @@ public class MessageDO {
     private String reasoningContent;
 
     /**
+     * 思考时间（仅 assistant，单位秒）
+     */
+    private Integer reasoningTime;
+
+    /**
      * 结束原因（仅 assistant，stop/length/stopped）
      */
     private String finishReason;

@@ -71,6 +71,7 @@ CREATE TABLE "t_message" (
     role              VARCHAR(16) NOT NULL,
     content           TEXT,
     reasoning_content TEXT,
+    reasoning_time    INT,
     finish_reason     VARCHAR(32),
     total_tokens      INT,
     create_time       TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -81,6 +82,7 @@ COMMENT ON COLUMN "t_message".conversation_id    IS '所属会话ID';
 COMMENT ON COLUMN "t_message".role               IS '角色(user/assistant)';
 COMMENT ON COLUMN "t_message".content            IS '消息正文';
 COMMENT ON COLUMN "t_message".reasoning_content  IS '思考内容（仅assistant，开启思考时才有）';
+COMMENT ON COLUMN "t_message".reasoning_time     IS '思考耗时秒数（仅assistant，开启思考时才有）';
 COMMENT ON COLUMN "t_message".finish_reason      IS '结束原因（仅assistant，stop/length/stopped）';
 COMMENT ON COLUMN "t_message".total_tokens       IS 'token总用量（仅assistant）';
 COMMENT ON COLUMN "t_message".create_time        IS '创建时间';

@@ -1,5 +1,6 @@
 /**
- * 路由配置：/login 登录页（公开）、/ 首页（受保护）
+ * 路由配置：/login 登录页（公开）、/ 首页新建会话（受保护）、
+ * /conversation/:id 会话消息页（受保护，刷新后从 URL 恢复会话）
  */
 import { createRouter, createWebHistory } from 'vue-router'
 import { getUser } from '@/auth/session'
@@ -15,6 +16,12 @@ const router = createRouter({
     {
       path: '/',
       name: 'home',
+      component: () => import('@/views/HomeView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/conversation/:id',
+      name: 'conversation',
       component: () => import('@/views/HomeView.vue'),
       meta: { requiresAuth: true },
     },

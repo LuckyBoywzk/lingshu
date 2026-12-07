@@ -20,6 +20,7 @@ import com.xiaokan.rag.task.ConversationContext;
 import com.xiaokan.rag.task.GenerationTask;
 import com.xiaokan.rag.task.GenerationTaskRegistry;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -34,6 +35,7 @@ import java.util.concurrent.ExecutorService;
  * 监听器回调与 finish/canceled/error 三种收尾全部在 ChatStreamHandler，
  * 事件协议细节见 ChatEventType。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RagStreamChatServiceImpl implements RagStreamChatService {
@@ -96,9 +98,11 @@ public class RagStreamChatServiceImpl implements RagStreamChatService {
                     sender, task, new ConversationContext(), conversation, isNewConversation);
             chatClient.streamChat(request, chatStreamHandler.createListener(handle));
         } catch (Exception e) {
+            // 完整异常落后端日志，前端只提示简短文案
+            log.error("流式生成编排异常 conversationId={}", conversation.getId(), e);
             sender.send(ChatEventType.ERROR, ErrorEvent.builder()
                     .code(ErrorCode.INTERNAL_ERROR.getCode())
-                    .message(e.getMessage())
+                    .message("生成失败，请稍后重试")
                     .build());
             sender.complete();
         }

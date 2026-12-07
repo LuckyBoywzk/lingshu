@@ -29,6 +29,36 @@ public class ConversationContext {
     @Setter
     private Usage usage;
 
+    /**
+     * 思考开始时间戳（毫秒），0 表示尚未收到思考增量
+     */
+    @Getter
+    private long reasoningStartAt;
+
+    /**
+     * 思考耗时（秒），0 表示未思考或尚未结算
+     */
+    @Getter
+    private int reasoningTime;
+
+    /**
+     * 首次收到思考增量时记录起点，幂等
+     */
+    public void markReasoningStart() {
+        if (reasoningStartAt == 0) {
+            reasoningStartAt = System.currentTimeMillis();
+        }
+    }
+
+    /**
+     * 首次收到正文增量时结算思考耗时，幂等；仅结算一次
+     */
+    public void settleReasoningTime() {
+        if (reasoningStartAt != 0 && reasoningTime == 0) {
+            reasoningTime = (int) ((System.currentTimeMillis() - reasoningStartAt) / 1000);
+        }
+    }
+
     public void appendAnswer(String delta) {
         answer.append(delta);
     }

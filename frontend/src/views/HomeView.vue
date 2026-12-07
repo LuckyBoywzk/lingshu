@@ -7,7 +7,7 @@
  * 会话 ID 与标题从 meta / finish 事件中回填
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { logout } from '@/api/auth'
 import { getUser } from '@/auth/session'
 import { deleteConversation, listConversations, renameConversation, type ConversationVO } from '@/api/conversation'
@@ -18,6 +18,7 @@ import {
   connectChatStream,
 } from '@/api/chat'
 
+const route = useRoute()
 const router = useRouter()
 const user = getUser()
 const username = computed(() => user?.username ?? '未知用户')
@@ -58,8 +59,11 @@ interface ConversationItem extends ConversationVO {
 const conversations = ref<ConversationItem[]>([])
 /** 会话列表加载中 */
 const loadingList = ref(false)
-/** 当前激活的会话 ID，null 表示未开始对话（空态） */
+/** 当前激活的会话 ID，null 表示未开始对话（空态）；由 URL 路由驱动，刷新后可恢复 */
 const activeId = ref<string | null>(null)
+
+/** URL 中的会话 ID（/conversation/:id），null 表示新建会话空态 */
+const routeId = computed(() => (route.params.id as string | undefined) || null)
 
 const activeConversation = computed(() =>
   conversations.value.find((c) => c.id === activeId.value) ?? null,
@@ -138,6 +142,31 @@ function formatThinkTime(msg: ChatMessage): string {
   return String(Math.max(1, Math.round(msg.thinkMs / 1000)))
 }
 
+// ==================== 思考实时计时 ====================
+
+/** 思考计时器句柄，null 表示未运行（同一时刻只有一个流式连接，模块级即可） */
+let thinkTimer: number | null = null
+/** 思考开始时间戳（首个思考增量到达时刻），null 表示尚未开始思考 */
+let reasoningStartAt: number | null = null
+
+/** 思考期间每 500ms 更新一次已耗时，实现"思考中（已 X 秒）"的实时累加 */
+function startThinkTicker(): void {
+  if (thinkTimer !== null) return
+  thinkTimer = window.setInterval(() => {
+    const msg = streamingAssistant
+    if (msg && reasoningStartAt !== null && !msg.content) {
+      msg.thinkMs = Date.now() - reasoningStartAt
+    }
+  }, 500)
+}
+
+function stopThinkTicker(): void {
+  if (thinkTimer !== null) {
+    clearInterval(thinkTimer)
+    thinkTimer = null
+  }
+}
+
 // ==================== 会话列表交互 ====================
 
 /** 进入页面时从后端加载会话列表；失败不阻塞主界面，侧栏展示空态 */
@@ -146,6 +175,16 @@ async function loadConversations(): Promise<void> {
   try {
     const list = await listConversations()
     conversations.value = list.map((c) => ({ ...c, messages: [], historyLoaded: false }))
+    // 刷新恢复：URL 带会话 ID 时校验其有效性，命中则加载历史，无效则回新建会话页
+    const rid = routeId.value
+    if (rid) {
+      const conv = conversations.value.find((c) => c.id === rid)
+      if (conv) {
+        void loadHistory(conv)
+      } else {
+        router.replace('/')
+      }
+    }
   } catch {
     conversations.value = []
   } finally {
@@ -155,22 +194,24 @@ async function loadConversations(): Promise<void> {
 
 onMounted(loadConversations)
 
-/** 开始新对话：仅切回空态，会话在首次发送时才真正创建 */
+/** 开始新对话：回到根路由空态，会话在首次发送时才真正创建 */
 function newConversation(): void {
   if (streaming.value) return
-  activeId.value = null
+  // 已在根路由时直接清空（push 同路径不会触发路由 watcher）
+  if (route.path === '/') {
+    activeId.value = null
+  } else {
+    router.push('/')
+  }
 }
 
 /**
- * 切换会话；流式输出中禁止切换，避免更新错乱。
- * 目标会话的历史消息未加载时从后端拉取回显
+ * 切换会话：路由跳转到 /conversation/:id，由路由 watcher 同步激活与历史加载；
+ * 流式输出中禁止切换，避免更新错乱
  */
 function switchConversation(conv: ConversationItem): void {
   if (streaming.value || conv.id === activeId.value) return
-  activeId.value = conv.id
-  if (conv.id && !conv.historyLoaded) {
-    void loadHistory(conv)
-  }
+  router.push(`/conversation/${conv.id}`)
 }
 
 // ==================== 聊天历史回显 ====================
@@ -185,7 +226,8 @@ function mapHistoryMessage(m: MessageVO): ChatMessage {
     status: 'done',
     renderedLen: (m.content ?? '').length,
     renderedReasoningLen: (m.reasoningContent ?? '').length,
-    thinkMs: null,
+    // 历史思考耗时来自后端落库值（秒 → 毫秒），页面刷新后不丢失
+    thinkMs: m.reasoningTime != null && m.reasoningTime > 0 ? m.reasoningTime * 1000 : null,
   }
 }
 
@@ -200,6 +242,28 @@ async function loadHistory(conv: ConversationItem): Promise<void> {
     // 加载失败保持空态
   }
 }
+
+/**
+ * 路由 → 状态同步：刷新、前进、后退时从 URL 恢复当前会话。
+ * URL 无会话 ID 时进入新建会话空态（仅此场景默认空态）
+ */
+watch(routeId, (id) => {
+  if (streaming.value) {
+    // 流式输出中禁止切换，回退 URL 与当前会话保持一致
+    if (id !== activeId.value) {
+      router.replace(activeId.value ? `/conversation/${activeId.value}` : '/')
+    }
+    return
+  }
+  activeId.value = id
+  if (id) {
+    // 会话列表可能尚未加载完（刷新直入场景），加载完后由 loadConversations 兜底
+    const conv = conversations.value.find((c) => c.id === id)
+    if (conv && !conv.historyLoaded) {
+      void loadHistory(conv)
+    }
+  }
+}, { immediate: true })
 
 // ==================== 重命名与删除 ====================
 
@@ -235,18 +299,37 @@ async function confirmRename(): Promise<void> {
   }
 }
 
-/** 删除会话：成功后移出列表，若删除的是当前会话则切回空态 */
-async function handleDelete(conv: ConversationItem): Promise<void> {
+/** 待确认删除的会话（弹窗数据源），null 表示弹窗关闭 */
+const deleteTarget = ref<ConversationItem | null>(null)
+
+/** 点击删除按钮：打开居中确认弹窗（替代原生 window.confirm） */
+function requestDelete(conv: ConversationItem): void {
   if (streaming.value || !conv.id) return
-  if (!window.confirm(`确定删除会话「${conv.title}」吗？`)) return
+  deleteTarget.value = conv
+}
+
+function cancelDelete(): void {
+  deleteTarget.value = null
+}
+
+/** 弹窗确认删除：成功后移出列表，若删除的是当前会话则切回空态 */
+async function confirmDelete(): Promise<void> {
+  const conv = deleteTarget.value
+  if (!conv?.id) {
+    deleteTarget.value = null
+    return
+  }
   try {
     await deleteConversation(conv.id)
     conversations.value = conversations.value.filter((c) => c.id !== conv.id)
     if (activeId.value === conv.id) {
-      activeId.value = null
+      // 删除的是当前会话：回根路由空态，由路由 watcher 清空激活态
+      router.replace('/')
     }
   } catch {
     // 删除失败保持列表不变
+  } finally {
+    deleteTarget.value = null
   }
 }
 
@@ -276,15 +359,17 @@ function sendMessage(): void {
   terminalReceived = false
   streamingConversation = conv
   streamingAssistant = assistant
-  const thinkStartedAt = Date.now()
+  reasoningStartAt = null
   startTypewriter()
 
   const finalize = (status: MessageStatus) => {
     // 打字机收尾：剩余未渲染内容一次性补齐，避免定格式截断
     assistant.renderedReasoningLen = assistant.reasoning.length
     assistant.renderedLen = assistant.content.length
-    if (assistant.reasoning && assistant.thinkMs == null) {
-      assistant.thinkMs = Date.now() - thinkStartedAt
+    stopThinkTicker()
+    // 本地计时兜底：取消/断线等收不到 finish 事件时，用本地已累计的值收尾
+    if (assistant.reasoning && assistant.thinkMs == null && reasoningStartAt !== null) {
+      assistant.thinkMs = Date.now() - reasoningStartAt
     }
     assistant.status = status
     streaming.value = false
@@ -298,14 +383,21 @@ function sendMessage(): void {
     {
       onMeta(e) {
         // 首个事件：回填会话 ID（含新增会话）与兜底标题。
-        // 新会话创建时 activeId 暂存空串，这里同步为后端真实 ID，否则激活匹配失效
+        // 新会话创建时 activeId 暂存空串，这里同步为后端真实 ID 并写入 URL，
+        // 使刷新后能停留在该会话消息页
         conv!.id = e.conversationId
         conv!.title = e.title
         if (activeId.value === '') {
           activeId.value = e.conversationId
+          router.replace(`/conversation/${e.conversationId}`)
         }
       },
       onReasoning(e) {
+        // 首个思考增量：记录思考起点并启动实时计时
+        if (reasoningStartAt === null) {
+          reasoningStartAt = Date.now()
+          startThinkTicker()
+        }
         // 思考开始时自动展开思考块，实时展示思考过程
         if (!assistant.content && !assistant.reasoningOpen) {
           assistant.reasoningOpen = true
@@ -314,9 +406,12 @@ function sendMessage(): void {
         scrollToBottom()
       },
       onMessage(e) {
-        // 正文开始输出：记录思考用时，并自动收起思考块
-        if (assistant.reasoning && assistant.thinkMs == null) {
-          assistant.thinkMs = Date.now() - thinkStartedAt
+        // 正文开始输出：停止实时计时并结算本地思考用时，自动收起思考块
+        if (assistant.reasoning && reasoningStartAt !== null) {
+          stopThinkTicker()
+          if (assistant.thinkMs == null) {
+            assistant.thinkMs = Date.now() - reasoningStartAt
+          }
         }
         if (assistant.reasoning && assistant.reasoningOpen) {
           assistant.reasoningOpen = false
@@ -327,8 +422,14 @@ function sendMessage(): void {
       onFinish(e) {
         terminalReceived = true
         closeStream()
+        stopThinkTicker()
         // 用 LLM 生成的最终标题更新列表
         if (e.title) conv!.title = e.title
+        // 思考耗时以本地计时器为准（正文首增量时已结算），finish 事件不再携带该字段；
+        // 此处兜底覆盖"思考后未收到正文"的边界场景
+        if (assistant.reasoning && assistant.thinkMs == null && reasoningStartAt !== null) {
+          assistant.thinkMs = Date.now() - reasoningStartAt
+        }
         // 记录本次回复的真实 token 用量（SSE finish 事件携带，仅本次会话内展示）
         assistant.usage = {
           promptTokens: e.promptTokens ?? null,
@@ -392,6 +493,7 @@ async function handleStop(): Promise<void> {
 
 onBeforeUnmount(() => {
   closeStream()
+  stopThinkTicker()
   // 清理导航指示器的滚动防抖定时器
   if (navScrollTimer !== null) {
     clearTimeout(navScrollTimer)
@@ -621,7 +723,7 @@ async function handleLogout(): Promise<void> {
                   <span class="conv-title">{{ conv.title }}</span>
                   <span v-if="conv.id" class="conv-actions">
                     <button class="conv-action" title="重命名" @click.stop="startRename(conv)">✎</button>
-                    <button class="conv-action" title="删除" @click.stop="handleDelete(conv)">✕</button>
+                    <button class="conv-action" title="删除" @click.stop="requestDelete(conv)">✕</button>
                   </span>
                 </template>
               </div>
@@ -680,7 +782,7 @@ async function handleLogout(): Promise<void> {
                 <div class="reasoning-head" @click="msg.reasoningOpen = !msg.reasoningOpen">
                   <span class="reasoning-label" :class="{ thinking: msg.status === 'streaming' && !msg.content }">
                     <span class="reasoning-icon">✳</span>
-                    <template v-if="msg.status === 'streaming' && !msg.content">思考中…</template>
+                    <template v-if="msg.status === 'streaming' && !msg.content">思考中{{ msg.thinkMs != null ? `（${formatThinkTime(msg)} 秒）` : '…' }}</template>
                     <template v-else>已思考<template v-if="msg.thinkMs != null">（用时 {{ formatThinkTime(msg) }} 秒）</template></template>
                   </span>
                   <span class="reasoning-arrow">▾</span>
@@ -763,6 +865,20 @@ async function handleLogout(): Promise<void> {
         </div>
       </main>
     </div>
+
+    <!-- 删除确认弹窗：遮罩点击取消，弹窗水平垂直居中，背景高斯模糊 -->
+    <Transition name="dialog">
+      <div v-if="deleteTarget" class="dialog-overlay" @click.self="cancelDelete">
+        <div class="dialog" role="alertdialog" aria-modal="true">
+          <div class="dialog-title">删除后，该对话将不可恢复</div>
+          <div class="dialog-desc">删除的对话不会保留任何记录，请谨慎操作</div>
+          <div class="dialog-actions">
+            <button class="dialog-btn cancel" @click="cancelDelete">取消</button>
+            <button class="dialog-btn confirm" @click="confirmDelete">确认删除</button>
+          </div>
+        </div>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -1302,15 +1418,17 @@ async function handleLogout(): Promise<void> {
   max-width: 720px;
   padding: 10px 14px;
   border-radius: 12px;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.7;
-  white-space: pre-wrap;
   word-break: break-word;
 }
 
+/* 用户消息为纯文本，保留换行；AI 消息是 Markdown HTML，
+   块级标签间的换行符必须按正常空白折叠，否则会产生多余空行 */
 .msg-row.user .bubble {
   background: #4d6bfe;
   color: #fff;
+  white-space: pre-wrap;
 }
 
 /* AI 消息无框展示：与用户气泡形成区分 */
@@ -1323,7 +1441,7 @@ async function handleLogout(): Promise<void> {
 /* ==================== AI 消息 Markdown 排版 ==================== */
 
 .markdown-body {
-  line-height: 1.6;
+  line-height: 1.7;
   word-break: break-word;
 }
 
@@ -1431,7 +1549,7 @@ async function handleLogout(): Promise<void> {
   background: #f2f3f5;
   padding: 2px 5px;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 /* 代码块（highlight.js 主题之上统一底色与圆角） */
@@ -1447,7 +1565,7 @@ async function handleLogout(): Promise<void> {
   display: block;
   background: transparent;
   padding: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   white-space: pre;
 }
@@ -1462,7 +1580,7 @@ async function handleLogout(): Promise<void> {
 .markdown-body :deep(td) {
   border: 1px solid #e5e7eb;
   padding: 6px 10px;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
 }
 
@@ -1688,6 +1806,101 @@ async function handleLogout(): Promise<void> {
 
 .stop-btn:hover {
   opacity: 0.9;
+}
+
+/* ==================== 删除确认弹窗 ==================== */
+
+/* 遮罩：flex 双向居中 + 高斯模糊背景，padding 兜底小屏时不贴边 */
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(31, 35, 41, 0.35);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.dialog {
+  width: 340px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 20px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.16);
+}
+
+.dialog-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f2329;
+}
+
+.dialog-desc {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #86909c;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.dialog-btn {
+  padding: 6px 16px;
+  border: none;
+  border-radius: 16px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s, opacity 0.2s;
+}
+
+.dialog-btn.cancel {
+  background: transparent;
+  color: #4e5969;
+}
+
+.dialog-btn.cancel:hover {
+  background: #f2f3f5;
+  color: #1f2329;
+}
+
+.dialog-btn.confirm {
+  background: #f53f3f;
+  color: #fff;
+}
+
+.dialog-btn.confirm:hover {
+  opacity: 0.9;
+}
+
+/* 弹窗过渡：遮罩淡入淡出，卡片同步缩放，隐藏与显示均平滑 */
+.dialog-enter-active,
+.dialog-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.dialog-enter-active .dialog,
+.dialog-leave-active .dialog {
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.dialog-enter-from,
+.dialog-leave-to {
+  opacity: 0;
+}
+
+.dialog-enter-from .dialog,
+.dialog-leave-to .dialog {
+  transform: scale(0.95);
+  opacity: 0;
 }
 </style>
 

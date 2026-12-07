@@ -34,6 +34,11 @@ public class MessageVO {
     private final String reasoningContent;
 
     /**
+     * 思考时间（仅 assistant，单位秒）
+     */
+    private final Integer reasoningTime;
+
+    /**
      * 结束原因（仅 assistant）
      */
     private final String finishReason;
