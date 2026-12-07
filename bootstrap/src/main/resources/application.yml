@@ -32,3 +32,14 @@ sa-token:
   token-style: uuid
   # 是否输出操作日志
   is-log: true
+
+rustfs:
+  url: http://localhost:9000
+  access-key: rustfsadmin
+  secret-key: rustfsadmin
+
+rag:
+  chat:
+    base-url: https://api.siliconflow.cn/v1/chat/completions
+    model: deepseek-ai/DeepSeek-V4-Flash
+    api-key: sk-etnlllmdctdfamofssnvetshcqownvrmyrcpjeguvjirzbtr

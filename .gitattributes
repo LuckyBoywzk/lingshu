@@ -1,2 +1,14 @@
 /mvnw text eol=lf
 *.cmd text eol=crlf
+
+# GitHub Linguist 语言统计
+# SQL 按 PostgreSQL 方言（PLpgSQL）统计显示
+*.sql linguist-language=PLpgSQL
+# 生成文件，不参与语言统计
+frontend/package-lock.json linguist-generated
+# Spring 自动生成的说明文档
+HELP.md linguist-documentation
+# 明确声明前端语言类型（Linguist 默认可识别，此处显式声明保证统计）
+*.vue linguist-language=Vue
+*.ts linguist-language=TypeScript
+*.css linguist-language=CSS
