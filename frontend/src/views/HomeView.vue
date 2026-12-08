@@ -9,7 +9,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { logout } from '@/api/auth'
-import { getUser } from '@/auth/session'
+import { currentUser } from '@/auth/session'
+import { openLoginModal } from '@/auth/loginModal'
 import { deleteConversation, listConversations, renameConversation, type ConversationVO } from '@/api/conversation'
 import { listMessages, likeMessage, dislikeMessage, type MessageVO } from '@/api/message'
 import { renderMarkdown } from '@/utils/markdown'
@@ -20,9 +21,10 @@ import {
 
 const route = useRoute()
 const router = useRouter()
-const user = getUser()
-const username = computed(() => user?.username ?? '未知用户')
-const avatar = computed(() => user?.avatar ?? '')
+// 登录态为响应式：登录弹窗成功后界面即时切换，无需刷新页面
+const isLoggedIn = computed(() => currentUser.value !== null)
+const username = computed(() => currentUser.value?.username ?? '未知用户')
+const avatar = computed(() => currentUser.value?.avatar ?? '')
 
 // ==================== 会话数据模型 ====================
 
@@ -89,9 +91,76 @@ let source: EventSource | null = null
 
 const messagesEl = ref<HTMLElement | null>(null)
 
-function scrollToBottom(): void {
+// ==================== 自动滚动（贴底跟随） ====================
+
+/** 距底部多少像素内视为"贴底"：贴底时自动跟随最新内容，超出则视为用户主动上滚暂停跟随 */
+const STICK_THRESHOLD = 50
+
+/** 是否贴底跟随；用户手动上滚脱离底部后置 false，滚回底部自动恢复 */
+let stickToBottom = true
+
+/** 上一帧程序化滚动落点（贴底后的实际 scrollTop），-1 表示尚未滚动过 */
+let lastPinnedTop = -1
+
+/** 逐帧贴底滚动循环句柄，null 表示未运行（仅流式输出期间运行） */
+let stickRafId: number | null = null
+
+/**
+ * 流式输出期间的逐帧贴底滚动：rAF 在每帧绘制前执行，直接读取最新布局并
+ * 置底，从机制上消除"事件驱动追赶式滚动"与内容增长之间的竞态，
+ * 保证长文本输出全程无中断跟随。
+ *
+ * 贴底/暂停判定在帧内完成（而非滚动事件里）：内容增长只会增大 scrollHeight、
+ * 不改变 scrollTop，因此"scrollTop 小于上次程序化落点"只可能来自用户滚动或
+ * 内容收缩后的浏览器钳制，再用距底距离区分二者——判定与内容增长速率完全
+ * 解耦，不存在高速输出下误判暂停的时序竞态
+ */
+function startStickScroll(): void {
+  if (stickRafId !== null) return
+  const tick = (): void => {
+    const el = messagesEl.value
+    if (el) {
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+      if (stickToBottom) {
+        if (lastPinnedTop >= 0 && el.scrollTop < lastPinnedTop - 1 && distance > STICK_THRESHOLD) {
+          // 用户主动上滚脱离底部：暂停跟随
+          stickToBottom = false
+        } else {
+          el.scrollTop = el.scrollHeight
+          lastPinnedTop = el.scrollTop
+        }
+      } else if (distance < STICK_THRESHOLD) {
+        // 用户滚回底部：恢复跟随
+        stickToBottom = true
+        el.scrollTop = el.scrollHeight
+        lastPinnedTop = el.scrollTop
+      }
+    }
+    stickRafId = requestAnimationFrame(tick)
+  }
+  stickRafId = requestAnimationFrame(tick)
+}
+
+function stopStickScroll(): void {
+  if (stickRafId !== null) {
+    cancelAnimationFrame(stickRafId)
+    stickRafId = null
+  }
+}
+
+/**
+ * 滚动到底部。
+ * @param force true 表示无视贴底状态强制滚动并恢复跟随（切换会话/发送新消息）
+ */
+function scrollToBottom(force = false): void {
+  if (force) stickToBottom = true
+  else if (!stickToBottom) return
   void nextTick(() => {
-    messagesEl.value?.scrollTo({ top: messagesEl.value.scrollHeight })
+    const el = messagesEl.value
+    if (el) {
+      el.scrollTop = el.scrollHeight
+      lastPinnedTop = el.scrollTop
+    }
   })
 }
 
@@ -114,22 +183,18 @@ function startTypewriter(): void {
   typeTimer = window.setInterval(() => {
     const msg = streamingAssistant
     if (!msg) return
-    let changed = false
     if (msg.renderedReasoningLen < msg.reasoning.length) {
       msg.renderedReasoningLen = Math.min(
         msg.reasoning.length,
         msg.renderedReasoningLen + typeStep(msg.reasoning.length - msg.renderedReasoningLen),
       )
-      changed = true
     }
     if (msg.renderedLen < msg.content.length) {
       msg.renderedLen = Math.min(
         msg.content.length,
         msg.renderedLen + typeStep(msg.content.length - msg.renderedLen),
       )
-      changed = true
     }
-    if (changed) scrollToBottom()
   }, TYPE_INTERVAL)
 }
 
@@ -196,7 +261,22 @@ async function loadConversations(): Promise<void> {
   }
 }
 
-onMounted(loadConversations)
+// 未登录时不发起会话列表请求，登录成功后由 currentUser watcher 加载
+onMounted(() => {
+  if (isLoggedIn.value) void loadConversations()
+})
+
+/** 登录态变化：登录成功加载会话列表（并校验 URL 会话归属）；退出清空数据回空态 */
+watch(currentUser, (user, prev) => {
+  if (user && !prev) {
+    void loadConversations()
+  } else if (!user && prev) {
+    conversations.value = []
+    activeId.value = null
+    userMenuOpen.value = false
+    if (route.path !== '/') router.replace('/')
+  }
+})
 
 /** 开始新对话：回到根路由空态，会话在首次发送时才真正创建 */
 function newConversation(): void {
@@ -244,7 +324,7 @@ async function loadHistory(conv: ConversationItem): Promise<void> {
     const history = await listMessages(conv.id)
     conv.messages = history.map(mapHistoryMessage)
     conv.historyLoaded = true
-    scrollToBottom()
+    scrollToBottom(true)
   } catch {
     // 加载失败保持空态
   }
@@ -346,6 +426,12 @@ function sendMessage(): void {
   const text = input.value.trim()
   if (!text || streaming.value) return
 
+  // 未登录：弹出登录弹窗，不发起对话；输入内容保留，登录后可直接继续发送
+  if (!isLoggedIn.value) {
+    openLoginModal()
+    return
+  }
+
   // 无激活会话时新建，并立即进列表（标题先用兜底，finish 时更新）。
   let conv = activeConversation.value
   if (!conv) {
@@ -368,6 +454,9 @@ function sendMessage(): void {
   streamingConversation = conv
   streamingAssistant = assistant
   reasoningStartAt = null
+  // 新消息从底部开始输出：强制回底并启动逐帧贴底跟随
+  scrollToBottom(true)
+  startStickScroll()
   startTypewriter()
 
   const finalize = (status: MessageStatus) => {
@@ -375,6 +464,7 @@ function sendMessage(): void {
     assistant.renderedReasoningLen = assistant.reasoning.length
     assistant.renderedLen = assistant.content.length
     stopThinkTicker()
+    stopStickScroll()
     // 本地计时兜底：取消/断线等收不到 finish 事件时，用本地已累计的值收尾
     if (assistant.reasoning && assistant.thinkMs == null && reasoningStartAt !== null) {
       assistant.thinkMs = Date.now() - reasoningStartAt
@@ -413,7 +503,6 @@ function sendMessage(): void {
           assistant.reasoningOpen = true
         }
         assistant.reasoning += e.content
-        scrollToBottom()
       },
       onMessage(e) {
         // 正文开始输出：停止实时计时并结算本地思考用时，自动收起思考块
@@ -427,7 +516,6 @@ function sendMessage(): void {
           assistant.reasoningOpen = false
         }
         assistant.content += e.content
-        scrollToBottom()
       },
       onFinish(e) {
         terminalReceived = true
@@ -508,6 +596,7 @@ async function handleStop(): Promise<void> {
 onBeforeUnmount(() => {
   closeStream()
   stopThinkTicker()
+  stopStickScroll()
   // 清理导航指示器的滚动防抖定时器
   if (navScrollTimer !== null) {
     clearTimeout(navScrollTimer)
@@ -603,7 +692,9 @@ const activeNavIndex = ref(-1)
 /** 滚动防抖定时器句柄 */
 let navScrollTimer: number | null = null
 
-/** 滚动事件防抖（100ms）后刷新激活态，避免高频滚动下重复布局探测 */
+/** 滚动事件：防抖（100ms）刷新导航指示器激活态，避免高频滚动下重复布局探测。
+ * 贴底/暂停判定不在此处做——高速流式下事件派发滞后于内容增长，几何值判定
+ * 存在误判暂停的时序竞态，统一由 rAF 逐帧循环判定 */
 function onMessagesScroll(): void {
   if (navScrollTimer !== null) clearTimeout(navScrollTimer)
   navScrollTimer = window.setTimeout(() => {
@@ -707,9 +798,9 @@ async function handleLogout(): Promise<void> {
   loggingOut.value = true
   try {
     await logout()
-    router.replace({ name: 'login' })
+    // currentUser 置空后由其 watcher 清空会话数据并回新建会话空态
   } catch {
-    // 登出接口失败时仍清除本地登录态并回登录页，保证用户可退出
+    // 登出接口失败时保持登录态，用户可重试
     loggingOut.value = false
   }
 }
@@ -775,20 +866,29 @@ async function handleLogout(): Promise<void> {
             </div>
           </div>
 
-          <!-- 用户信息 + 菜单 -->
+          <!-- 用户信息 + 菜单（未登录时展示登录入口） -->
           <div class="sidebar-footer">
-            <div v-if="userMenuOpen" class="menu-mask" @click="userMenuOpen = false"></div>
-            <div class="user-entry" @click="userMenuOpen = !userMenuOpen">
-              <img v-if="avatar" class="avatar" :src="avatar" alt="头像" />
-              <span v-else class="avatar avatar-fallback">{{ username.slice(0, 1) }}</span>
-              <span class="username">{{ username }}</span>
-              <span class="user-menu-trigger">···</span>
-            </div>
-            <div v-if="userMenuOpen" class="user-menu">
-              <button class="menu-item" :disabled="loggingOut" @click="handleLogout">
-                {{ loggingOut ? '退出中…' : '退出登录' }}
-              </button>
-            </div>
+            <button v-if="!isLoggedIn" class="login-entry" @click="openLoginModal">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-3.3 3.6-5.5 8-5.5s8 2.2 8 5.5" />
+              </svg>
+              登录
+            </button>
+            <template v-else>
+              <div v-if="userMenuOpen" class="menu-mask" @click="userMenuOpen = false"></div>
+              <div class="user-entry" @click="userMenuOpen = !userMenuOpen">
+                <img v-if="avatar" class="avatar" :src="avatar" alt="头像" />
+                <span v-else class="avatar avatar-fallback">{{ username.slice(0, 1) }}</span>
+                <span class="username">{{ username }}</span>
+                <span class="user-menu-trigger">···</span>
+              </div>
+              <div v-if="userMenuOpen" class="user-menu">
+                <button class="menu-item" :disabled="loggingOut" @click="handleLogout">
+                  {{ loggingOut ? '退出中…' : '退出登录' }}
+                </button>
+              </div>
+            </template>
           </div>
         </div>
       </aside>
@@ -829,7 +929,7 @@ async function handleLogout(): Promise<void> {
                   </span>
                   <span class="reasoning-arrow">▾</span>
                 </div>
-                <div v-show="msg.reasoningOpen" class="reasoning-body">{{ msg.reasoning.slice(0, msg.renderedReasoningLen) }}</div>
+                <div v-show="msg.reasoningOpen" class="reasoning-body" :class="{ streaming: msg.status === 'streaming' && !msg.content }">{{ msg.reasoning.slice(0, msg.renderedReasoningLen) }}</div>
               </div>
               <!-- 正文（打字机逐字渲染）：用户消息纯文本气泡，AI 消息 Markdown 无框排版 -->
               <div class="msg-content">
@@ -1126,6 +1226,30 @@ async function handleLogout(): Promise<void> {
   margin-top: 8px;
 }
 
+/* 未登录时的登录入口：样式与"开启新对话"按钮保持一致 */
+.login-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  box-sizing: border-box;
+  border: 1px solid #e0e3e9;
+  border-radius: 10px;
+  background: #fff;
+  color: #1f2329;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s, box-shadow 0.2s;
+}
+
+.login-entry:hover {
+  border-color: #4d6bfe;
+  color: #4d6bfe;
+  box-shadow: 0 1px 6px rgba(77, 107, 254, 0.15);
+}
+
 .user-entry {
   display: flex;
   align-items: center;
@@ -1379,6 +1503,9 @@ async function handleLogout(): Promise<void> {
 .messages {
   flex: 1;
   overflow-y: auto;
+  /* 关闭浏览器滚动锚定：流式贴底滚动由逐帧 scrollTop 接管，
+     避免锚定调整与程序化滚动相互抵消导致跟随中断 */
+  overflow-anchor: none;
   padding: 24px 0;
 }
 
@@ -1725,6 +1852,13 @@ async function handleLogout(): Promise<void> {
   white-space: pre-wrap;
   max-height: 300px;
   overflow-y: auto;
+}
+
+/* 流式输出思考内容时去除高度上限：让内容自然撑开外层 messages 容器，
+   由外层贴底滚动跟随最新内容；否则外层 scrollHeight 停止增长，贴底滚动失效 */
+.reasoning-body.streaming {
+  max-height: none;
+  overflow-y: visible;
 }
 
 /* 等待首个事件到达时的三点跳动加载指示器：

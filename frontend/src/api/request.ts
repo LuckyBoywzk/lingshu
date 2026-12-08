@@ -3,6 +3,7 @@
  */
 import axios from 'axios'
 import { clearSession } from '@/auth/session'
+import { openLoginModal } from '@/auth/loginModal'
 
 /** 与后端 com.xiaokan.common.Result 对齐的统一响应结构 */
 interface Result<T = unknown> {
@@ -52,12 +53,10 @@ export async function request<T>(url: string, options: RequestOptions = {}): Pro
     throw new ApiError(res.status, `请求失败（HTTP ${res.status}）`)
   }
 
-  // 未登录/登录过期：清除本地登录态并跳转登录页（401 兜底）
+  // 未登录/登录过期：清除本地登录态并弹出登录弹窗，用户停留在当前页面
   if (body.code === UNAUTHORIZED_CODE) {
     clearSession()
-    if (!location.pathname.startsWith('/login')) {
-      location.href = '/login'
-    }
+    openLoginModal()
     throw new ApiError(body.code, body.msg || '未登录或登录已过期')
   }
 
