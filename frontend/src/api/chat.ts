@@ -19,13 +19,19 @@ export interface DeltaEvent {
   content: string
 }
 
-/** finish 事件 payload：结束原因、最终标题、token 用量 */
+/** finish 事件 payload：结束原因、本次 assistant 回复消息 ID、最终标题、token 用量 */
 export interface FinishEvent {
   finishReason: string
+  messageId: string
   title: string
   promptTokens: number
   completionTokens: number
   totalTokens: number
+}
+
+/** canceled 事件 payload：本次 assistant 回复消息 ID */
+export interface CanceledEvent {
+  messageId: string
 }
 
 /** error 事件 payload */
@@ -41,7 +47,7 @@ export interface ChatStreamHandlers {
   onMessage?: (event: DeltaEvent) => void
   onFinish?: (event: FinishEvent) => void
   onError?: (event: ErrorEvent) => void
-  onCanceled?: () => void
+  onCanceled?: (event: CanceledEvent) => void
   /** 传输层异常（断线等），未收到终态事件时由调用方兜底 */
   onTransportError?: () => void
 }
@@ -74,7 +80,7 @@ export function connectChatStream(params: ChatStreamParams, handlers: ChatStream
   source.addEventListener('message', (e) => handlers.onMessage?.(parseData<DeltaEvent>(e)))
   source.addEventListener('finish', (e) => handlers.onFinish?.(parseData<FinishEvent>(e)))
   source.addEventListener('error', (e) => handlers.onError?.(parseData<ErrorEvent>(e as MessageEvent)))
-  source.addEventListener('canceled', () => handlers.onCanceled?.())
+  source.addEventListener('canceled', (e) => handlers.onCanceled?.(parseData<CanceledEvent>(e)))
 
   // EventSource 断线会自动重连，流式对话场景必须手动关闭避免重复生成
   source.onerror = () => handlers.onTransportError?.()

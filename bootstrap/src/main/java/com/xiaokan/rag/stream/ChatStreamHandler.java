@@ -127,8 +127,8 @@ public class ChatStreamHandler {
         String finishReason = ctx.getFinishReason() != null ? ctx.getFinishReason().getValue() : null;
         Usage usage = ctx.getUsage();
 
-        // assistant 回复落库
-        messageService.persistAssistantMessage(
+        // assistant 回复落库，消息 ID 随 finish 事件回传前端（点赞点踩同步用）
+        String messageId = messageService.persistAssistantMessage(
                 handle.getConversation().getId(),
                 ctx.getAnswerText(),
                 ctx.getReasoningText(),
@@ -147,6 +147,7 @@ public class ChatStreamHandler {
         handle.getSender().send(ChatEventType.FINISH, FinishEvent.builder()
                 .title(conversation.getTitle())
                 .finishReason(finishReason)
+                .messageId(messageId)
                 .promptTokens(usage != null ? usage.getPromptTokens() : null)
                 .completionTokens(usage != null ? usage.getCompletionTokens() : null)
                 .totalTokens(usage != null ? usage.getTotalTokens() : null)
@@ -166,7 +167,7 @@ public class ChatStreamHandler {
         // 中断时收不到 finish 帧和 usage 帧，finishReason 固定记 stopped，不做 LLM 标题生成
         // 若取消发生在思考阶段（从未收到正文增量），此处兜底结算思考耗时
         ctx.settleReasoningTime();
-        messageService.persistAssistantMessage(
+        String messageId = messageService.persistAssistantMessage(
                 conversation.getId(),
                 ctx.getAnswerText(),
                 ctx.getReasoningText(),
@@ -174,7 +175,9 @@ public class ChatStreamHandler {
                 "stopped",
                 ctx.getUsage() != null ? ctx.getUsage().getTotalTokens() : null);
 
-        handle.getSender().send(ChatEventType.CANCELED, CanceledEvent.builder().build());
+        handle.getSender().send(ChatEventType.CANCELED, CanceledEvent.builder()
+                .messageId(messageId)
+                .build());
         cleanup(handle);
     }
 

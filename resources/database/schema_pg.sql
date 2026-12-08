@@ -88,3 +88,22 @@ COMMENT ON COLUMN "t_message".total_tokens       IS 'token总用量（仅assista
 COMMENT ON COLUMN "t_message".create_time        IS '创建时间';
 
 CREATE INDEX "idx_message_conversation_id" ON "t_message" ("conversation_id");
+
+-- 消息点赞点踩表
+CREATE TABLE "t_message_feedback" (
+    id          VARCHAR(32) PRIMARY KEY,
+    message_id  VARCHAR(32) NOT NULL,
+    user_id     VARCHAR(32) NOT NULL,
+    type        INT         NOT NULL,
+    create_time TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE  "t_message_feedback"           IS '消息点赞点踩表';
+COMMENT ON COLUMN "t_message_feedback".id        IS '主键ID（雪花算法生成）';
+COMMENT ON COLUMN "t_message_feedback".message_id IS '消息ID';
+COMMENT ON COLUMN "t_message_feedback".user_id   IS '操作用户ID';
+COMMENT ON COLUMN "t_message_feedback".type      IS '反馈类型(1点赞/-1点踩)';
+COMMENT ON COLUMN "t_message_feedback".create_time IS '创建时间';
+
+-- 同一用户对同一消息仅允许一条反馈记录（点赞/点踩互斥，切换时更新）
+CREATE UNIQUE INDEX "uk_feedback_message_user" ON "t_message_feedback" ("message_id", "user_id");
+CREATE INDEX "idx_feedback_message_id" ON "t_message_feedback" ("message_id");

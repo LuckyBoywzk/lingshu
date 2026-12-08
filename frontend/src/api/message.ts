@@ -16,10 +16,22 @@ export interface MessageVO {
   reasoningTime?: number | null
   /** 结束原因（仅 assistant） */
   finishReason?: string | null
+  /** 当前登录用户的反馈类型（1点赞/-1点踩，未反馈为 null 或缺失） */
+  feedback?: number | null
   createTime: string
 }
 
 /** 会话聊天历史，按创建时间正序 */
 export function listMessages(conversationId: string): Promise<MessageVO[]> {
   return request<MessageVO[]>(`/api/message/list?conversationId=${encodeURIComponent(conversationId)}`)
+}
+
+/** 消息点赞/取消点赞（再点一次取消，赞踩互斥自动切换，同步后端 t_message_feedback） */
+export function likeMessage(messageId: string): Promise<void> {
+  return request<void>(`/api/message/${encodeURIComponent(messageId)}/like`, { method: 'POST' })
+}
+
+/** 消息点踩/取消点踩（再点一次取消，赞踩互斥自动切换，同步后端 t_message_feedback） */
+export function dislikeMessage(messageId: string): Promise<void> {
+  return request<void>(`/api/message/${encodeURIComponent(messageId)}/dislike`, { method: 'POST' })
 }

@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -35,6 +36,8 @@ public class MessageController {
         checkOwnership(conversationId);
 
         List<MessageDO> messages = messageService.listByConversation(conversationId);
+        Map<String, Integer> feedbackMap = messageService.getFeedbackMap(
+                messages.stream().map(MessageDO::getId).collect(Collectors.toSet()));
 
         List<MessageVO> vos = messages.stream()
                 .map(messageDO -> MessageVO.builder()
@@ -44,6 +47,7 @@ public class MessageController {
                         .reasoningContent(messageDO.getReasoningContent())
                         .reasoningTime(messageDO.getReasoningTime())
                         .finishReason(messageDO.getFinishReason())
+                        .feedback(feedbackMap.get(messageDO.getId()))
                         .createTime(messageDO.getCreateTime())
                         .build()
                 )
@@ -52,7 +56,7 @@ public class MessageController {
     }
 
     /**
-     * 消息点赞（预留，功能后续实现）
+     * 消息点赞/取消点赞（再点一次取消，赞踩互斥自动切换）
      */
     @PostMapping("/message/{id}/like")
     public Result<Void> like(@PathVariable String id) {
@@ -61,7 +65,7 @@ public class MessageController {
     }
 
     /**
-     * 消息点踩（预留，功能后续实现）
+     * 消息点踩/取消点踩（再点一次取消，赞踩互斥自动切换）
      */
     @PostMapping("/message/{id}/dislike")
     public Result<Void> dislike(@PathVariable String id) {

@@ -2,7 +2,9 @@ package com.xiaokan.rag.service;
 
 import com.xiaokan.rag.dao.entity.MessageDO;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 public interface MessageService {
 
@@ -12,6 +14,13 @@ public interface MessageService {
      * @return 消息实体列表
      */
     List<MessageDO> listByConversation(String conversationId);
+
+    /**
+     * 查询当前登录用户对一组消息的反馈（刷新后回显点赞点踩状态用）
+     * @param messageIds 消息 ID 集合
+     * @return messageId → 反馈类型（1点赞/-1点踩），无反馈的消息不在结果中
+     */
+    Map<String, Integer> getFeedbackMap(Collection<String> messageIds);
 
     /**
      * 用户消息落库，返回回填的消息 ID（流式聊天同步阶段调用）
@@ -35,13 +44,13 @@ public interface MessageService {
                                    String reasoningContent, Integer reasoningTime, String finishReason, Integer totalTokens);
 
     /**
-     * 消息点赞（预留，功能后续实现）
+     * 消息点赞/取消点赞（再点一次取消；已点踩时自动切换为点赞）
      * @param messageId 消息ID
      */
     void like(String messageId);
 
     /**
-     * 消息点踩（预留，功能后续实现）
+     * 消息点踩/取消点踩（再点一次取消；已点赞时自动切换为点踩）
      * @param messageId 消息ID
      */
     void dislike(String messageId);

@@ -16,6 +16,11 @@ public class FinishEvent {
     private final String finishReason;
 
     /**
+     * 本次 assistant 回复消息 ID（前端点赞点踩同步用）
+     */
+    private final String messageId;
+
+    /**
      * LLM 生成的最终标题；标题生成失败时与 meta 中的兜底标题相同
      */
     private final String title;

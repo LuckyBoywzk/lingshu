@@ -11,7 +11,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { logout } from '@/api/auth'
 import { getUser } from '@/auth/session'
 import { deleteConversation, listConversations, renameConversation, type ConversationVO } from '@/api/conversation'
-import { listMessages, type MessageVO } from '@/api/message'
+import { listMessages, likeMessage, dislikeMessage, type MessageVO } from '@/api/message'
 import { renderMarkdown } from '@/utils/markdown'
 import {
   cancelChat,
@@ -29,6 +29,8 @@ const avatar = computed(() => user?.avatar ?? '')
 type MessageStatus = 'streaming' | 'done' | 'error' | 'canceled'
 
 interface ChatMessage {
+  /** 消息 ID：历史消息来自接口回显；流式消息由 meta（用户消息）/ finish、canceled（assistant 回复）事件回填 */
+  id?: string
   role: 'user' | 'assistant'
   content: string
   /** 深度思考内容（仅 assistant） */
@@ -42,8 +44,10 @@ interface ChatMessage {
   renderedReasoningLen: number
   /** 思考用时（毫秒），正文开始输出时记录；null 表示未记录 */
   thinkMs: number | null
-  /** 反馈状态：up 点赞 / down 点踩 / 未选为空（仅本地样式，不调接口） */
+  /** 反馈状态：up 点赞 / down 点踩 / 未选为空（与后端 t_message_feedback 同步） */
   feedback?: 'up' | 'down' | null
+  /** 反馈请求进行中标记（防重复点击触发重复请求/动效异常） */
+  feedbackPending?: boolean
   /** token 用量（仅 assistant，来自 finish 事件；历史消息暂无此数据） */
   usage?: { promptTokens: number | null; completionTokens: number | null; totalTokens: number }
 }
@@ -219,6 +223,7 @@ function switchConversation(conv: ConversationItem): void {
 /** 后端历史消息转前端消息模型：历史消息直接完整渲染，无打字机 */
 function mapHistoryMessage(m: MessageVO): ChatMessage {
   return {
+    id: m.id,
     role: m.role === 'user' ? 'user' : 'assistant',
     content: m.content ?? '',
     reasoning: m.reasoningContent ?? '',
@@ -228,6 +233,8 @@ function mapHistoryMessage(m: MessageVO): ChatMessage {
     renderedReasoningLen: (m.reasoningContent ?? '').length,
     // 历史思考耗时来自后端落库值（秒 → 毫秒），页面刷新后不丢失
     thinkMs: m.reasoningTime != null && m.reasoningTime > 0 ? m.reasoningTime * 1000 : null,
+    // 回显当前登录用户的反馈状态（刷新后不丢失）
+    feedback: m.feedback === 1 ? 'up' : m.feedback === -1 ? 'down' : null,
   }
 }
 
@@ -350,7 +357,8 @@ function sendMessage(): void {
     activeId.value = conv.id
   }
 
-  conv.messages.push({ role: 'user', content: text, reasoning: '', reasoningOpen: false, status: 'done', renderedLen: 0, renderedReasoningLen: 0, thinkMs: null })
+  const userMsg = reactive<ChatMessage>({ role: 'user', content: text, reasoning: '', reasoningOpen: false, status: 'done', renderedLen: 0, renderedReasoningLen: 0, thinkMs: null })
+  conv.messages.push(userMsg)
   const assistant = reactive<ChatMessage>({ role: 'assistant', content: '', reasoning: '', reasoningOpen: false, status: 'streaming', renderedLen: 0, renderedReasoningLen: 0, thinkMs: null })
   conv.messages.push(assistant)
 
@@ -387,6 +395,8 @@ function sendMessage(): void {
         // 使刷新后能停留在该会话消息页
         conv!.id = e.conversationId
         conv!.title = e.title
+        // meta 携带的是本次用户消息 ID，回填用于后续定位
+        userMsg.id = e.messageId
         if (activeId.value === '') {
           activeId.value = e.conversationId
           router.replace(`/conversation/${e.conversationId}`)
@@ -423,6 +433,8 @@ function sendMessage(): void {
         terminalReceived = true
         closeStream()
         stopThinkTicker()
+        // 回填本次 assistant 回复的消息 ID，点赞点踩同步依赖该 ID
+        assistant.id = e.messageId
         // 用 LLM 生成的最终标题更新列表
         if (e.title) conv!.title = e.title
         // 思考耗时以本地计时器为准（正文首增量时已结算），finish 事件不再携带该字段；
@@ -450,9 +462,11 @@ function sendMessage(): void {
         finalize('error')
         scrollToBottom()
       },
-      onCanceled() {
+      onCanceled(e) {
         terminalReceived = true
         closeStream()
+        // 取消收尾同样落库了半截回复，回填消息 ID 供点赞点踩同步
+        assistant.id = e.messageId
         finalize('canceled')
         scrollToBottom()
       },
@@ -648,9 +662,37 @@ async function copyMessage(msg: ChatMessage, index: number): Promise<void> {
   }
 }
 
-/** 点赞/点踩：互斥切换，再点一次取消（仅本地状态，不调接口） */
-function setFeedback(msg: ChatMessage, value: 'up' | 'down'): void {
-  msg.feedback = msg.feedback === value ? null : value
+/** 点赞/点踩：与后端同步（互斥切换，再点一次取消）；乐观更新，失败回滚；请求中忽略重复点击 */
+async function toggleFeedback(msg: ChatMessage, value: 'up' | 'down', e: Event): Promise<void> {
+  // 防重复：上一次反馈请求未结束时忽略本次点击；无消息 ID（尚未落库回填）时不可反馈
+  if (msg.feedbackPending || !msg.id) return
+  const prev = msg.feedback ?? null
+  const next = prev === value ? null : value
+
+  // 点击动效：移除类后强制重排再重加，保证快速连点也能重新播放动画
+  const btn = e.currentTarget as HTMLElement | null
+  if (btn) {
+    btn.classList.remove('pop')
+    void btn.offsetWidth
+    btn.classList.add('pop')
+  }
+
+  msg.feedbackPending = true
+  msg.feedback = next // 乐观更新，请求失败回滚
+  try {
+    // 取消反馈（再点一次）时仍调用当前已选状态对应的接口，后端同类型再调一次即删除
+    const target = next ?? (prev as 'up' | 'down')
+    await (target === 'up' ? likeMessage(msg.id) : dislikeMessage(msg.id))
+  } catch {
+    msg.feedback = prev
+  } finally {
+    msg.feedbackPending = false
+  }
+}
+
+/** 点击动效结束后移除动画类，确保下一次点击可重新触发 */
+function onFeedbackAnimationEnd(e: Event): void {
+  ;(e.currentTarget as HTMLElement | null)?.classList.remove('pop')
 }
 
 /** token 用量气泡展开的消息下标（再次点击收起） */
@@ -804,10 +846,10 @@ async function handleLogout(): Promise<void> {
                 <svg v-else viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
               </button>
               <template v-if="msg.role === 'assistant'">
-                <button class="msg-action-btn" :class="{ active: msg.feedback === 'up' }" title="点赞" @click="setFeedback(msg, 'up')">
+                <button class="msg-action-btn" :class="{ active: msg.feedback === 'up' }" title="点赞" @click="toggleFeedback(msg, 'up', $event)" @animationend="onFeedbackAnimationEnd">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" /></svg>
                 </button>
-                <button class="msg-action-btn" :class="{ active: msg.feedback === 'down' }" title="点踩" @click="setFeedback(msg, 'down')">
+                <button class="msg-action-btn" :class="{ active: msg.feedback === 'down' }" title="点踩" @click="toggleFeedback(msg, 'down', $event)" @animationend="onFeedbackAnimationEnd">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2h-11.28a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zM17 2h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3" /></svg>
                 </button>
                 <span v-if="msg.usage" class="token-wrap">
@@ -1392,6 +1434,27 @@ async function handleLogout(): Promise<void> {
 .msg-action-btn.active:hover {
   color: #4d6bfe;
   background: #f0f4ff;
+}
+
+/* 点赞/点踩点击动效：按下缩小再回弹，250ms，仅 transform 动画不触发重排；
+   动画结束后由 animationend 移除 pop 类，下次点击可重新触发 */
+.msg-action-btn.pop > svg {
+  animation: feedback-pop 0.25s ease;
+}
+
+@keyframes feedback-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.8);
+  }
+  70% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .token-wrap {

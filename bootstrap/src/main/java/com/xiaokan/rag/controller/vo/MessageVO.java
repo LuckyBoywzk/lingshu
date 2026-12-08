@@ -44,6 +44,11 @@ public class MessageVO {
     private final String finishReason;
 
     /**
+     * 当前登录用户的反馈类型（1点赞/-1点踩，未反馈为 null）
+     */
+    private final Integer feedback;
+
+    /**
      * 创建时间
      */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
