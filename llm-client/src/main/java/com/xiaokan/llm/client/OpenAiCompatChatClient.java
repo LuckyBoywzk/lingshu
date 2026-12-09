@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class OpenAiCompatChatClient implements ChatClient {
 
+    private final LlmProvider provider;
     private final String baseUrl;
     private final String apiKey;
 
@@ -41,7 +42,8 @@ public class OpenAiCompatChatClient implements ChatClient {
      */
     private final OkHttpClient httpClient;
 
-    public OpenAiCompatChatClient(String baseUrl, String apiKey) {
+    public OpenAiCompatChatClient(LlmProvider provider, String baseUrl, String apiKey) {
+        this.provider = provider;
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
         this.httpClient = new OkHttpClient.Builder()
@@ -144,9 +146,8 @@ public class OpenAiCompatChatClient implements ChatClient {
         }
         requestBody.add("messages", messages);
 
-        if (request.getEnableThinking() != null) {
-            requestBody.addProperty("enable_thinking", request.getEnableThinking());
-        }
+        // 思考开关的参数格式各家不同，由 provider 翻译成对应格式
+        provider.applyThinkingParams(requestBody, request.getEnableThinking());
         if (request.getTemperature() != null) {
             requestBody.addProperty("temperature", request.getTemperature());
         }

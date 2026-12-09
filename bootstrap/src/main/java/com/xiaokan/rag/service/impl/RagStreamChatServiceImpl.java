@@ -1,22 +1,13 @@
 package com.xiaokan.rag.service.impl;
 
 import com.xiaokan.common.UserContext;
-import com.xiaokan.error.ErrorCode;
-import com.xiaokan.llm.ChatClient;
-import com.xiaokan.llm.model.ChatMessage;
-import com.xiaokan.llm.model.ChatRequest;
 import com.xiaokan.rag.dao.entity.ConversationDO;
-import com.xiaokan.rag.properties.ChatProperties;
+import com.xiaokan.rag.pipeline.ChatPipeline;
+import com.xiaokan.rag.pipeline.ChatPipelineContext;
 import com.xiaokan.rag.service.ConversationService;
 import com.xiaokan.rag.service.MessageService;
 import com.xiaokan.rag.service.RagStreamChatService;
-import com.xiaokan.rag.sse.ChatEventType;
 import com.xiaokan.rag.sse.ChatSseSender;
-import com.xiaokan.rag.sse.payload.ErrorEvent;
-import com.xiaokan.rag.sse.payload.MetaEvent;
-import com.xiaokan.rag.stream.ChatStreamHandle;
-import com.xiaokan.rag.stream.ChatStreamHandler;
-import com.xiaokan.rag.task.ConversationContext;
 import com.xiaokan.rag.task.GenerationTask;
 import com.xiaokan.rag.task.GenerationTaskRegistry;
 import lombok.RequiredArgsConstructor;
@@ -32,19 +23,17 @@ import java.util.concurrent.ExecutorService;
  * controller 必须立即返回 SseEmitter 才能启动异步响应，因此生成全程
  * 挪到虚拟线程执行；否则请求线程阻塞期间所有 send() 都会被 Spring
  * 缓存为 early send attempts，等 handler 返回后一次性重放（失去流式效果）。
- * 监听器回调与 finish/canceled/error 三种收尾全部在 ChatStreamHandler，
- * 事件协议细节见 ChatEventType。
+ * 生成的具体流程（meta → 记忆 → 改写 → 意图 → 检索 → 组装 → 流式调用）
+ * 由 ChatPipeline 按阶段顺序编排，本类只保留落库与提交职责。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class RagStreamChatServiceImpl implements RagStreamChatService {
 
-    private final ChatClient chatClient;
-    private final ChatProperties chatProperties;
+    private final ChatPipeline chatPipeline;
     private final GenerationTaskRegistry taskRegistry;
     private final ConversationService conversationService;
-    private final ChatStreamHandler chatStreamHandler;
     private final MessageService messageService;
     private final ExecutorService chatGenerationExecutor;
 
@@ -64,48 +53,20 @@ public class RagStreamChatServiceImpl implements RagStreamChatService {
     }
 
     /**
-     * 异步生成全程：meta → 注册可取消任务 → 调用 LLM 流式输出，收尾委派给 handler。
-     * 任何未捕获异常兜底发 error 事件，避免虚拟线程静默死亡导致连接悬挂
+     * 异步生成：构建管道上下文后交由 ChatPipeline 顺序执行各阶段。
+     * 阶段失败策略与取消感知均在 ChatPipeline 内处理
      */
     private void generate(ChatSseSender sender, ConversationDO conversation, boolean isNewConversation,
                           String messageId, Boolean isThinking, String message) {
-        try {
-            // meta 必须是第一个事件，前端靠 conversationId 跳转会话页。
-            // 此刻 emitter 可能尚未初始化，send 会进 Spring 的 early send attempts 并在初始化时重放，顺序不受影响
-            boolean metaSend = sender.send(ChatEventType.META, MetaEvent.builder()
-                    .conversationId(conversation.getId())
-                    .messageId(messageId)
-                    .title(conversation.getTitle())
-                    .build());
-            if (!metaSend) {
-                // 前端开场就断开，没必要再发起 LLM 调用
-                sender.complete();
-                return;
-            }
-
-            GenerationTask task = new GenerationTask(conversation.getId(), messageId);
-            taskRegistry.register(task);
-
-            ChatRequest request = ChatRequest.builder()
-                    .model(chatProperties.getModel())
-                    .addMessage(ChatMessage.user(message))
-                    .stream(true)
-                    .enableThinking(isThinking)
-                    .temperature(0.5)
-                    .build();
-
-            ChatStreamHandle handle = new ChatStreamHandle(
-                    sender, task, new ConversationContext(), conversation, isNewConversation);
-            chatClient.streamChat(request, chatStreamHandler.createListener(handle));
-        } catch (Exception e) {
-            // 完整异常落后端日志，前端只提示简短文案
-            log.error("流式生成编排异常 conversationId={}", conversation.getId(), e);
-            sender.send(ChatEventType.ERROR, ErrorEvent.builder()
-                    .code(ErrorCode.INTERNAL_ERROR.getCode())
-                    .message("生成失败，请稍后重试")
-                    .build());
-            sender.complete();
-        }
+        ChatPipelineContext ctx = ChatPipelineContext.builder()
+                .conversation(conversation)
+                .newConversation(isNewConversation)
+                .messageId(messageId)
+                .userMessage(message)
+                .isThinking(isThinking)
+                .sender(sender)
+                .build();
+        chatPipeline.execute(ctx);
     }
 
     @Override

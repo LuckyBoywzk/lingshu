@@ -10,6 +10,11 @@ import org.springframework.context.annotation.Configuration;
 public class ChatProperties {
 
     /**
+     * 厂商标识，对应 LlmProvider 枚举名（deepseek / qwen / siliconflow / none）
+     */
+    private String provider;
+
+    /**
      * 请求地址
      */
     private String baseUrl;
