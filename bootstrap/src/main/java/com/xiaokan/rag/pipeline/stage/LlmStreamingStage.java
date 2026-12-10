@@ -37,6 +37,7 @@ public class LlmStreamingStage implements ChatPipelineStage {
 
     @Override
     public void execute(ChatPipelineContext ctx) {
+        log.info("阶段7：发起 LLM 流式调用");
         ConversationContext conversationContext = new ConversationContext();
         ChatStreamHandle handle = new ChatStreamHandle(
                 ctx.getSender(), ctx.getTask(), conversationContext,

@@ -37,9 +37,9 @@ public class MetaEmitStage implements ChatPipelineStage {
 
     @Override
     public void execute(ChatPipelineContext ctx) {
+        log.info("阶段1：发送 meta 事件并注册可取消任务");
         boolean metaSend = ctx.getSender().send(ChatEventType.META, MetaEvent.builder()
                 .conversationId(ctx.getConversation().getId())
-                .messageId(ctx.getMessageId())
                 .title(ctx.getConversation().getTitle())
                 .build());
         if (!metaSend) {
@@ -49,8 +49,9 @@ public class MetaEmitStage implements ChatPipelineStage {
             return;
         }
 
-        GenerationTask task = new GenerationTask(ctx.getConversation().getId(), ctx.getMessageId());
+        GenerationTask task = new GenerationTask(ctx.getConversation().getId());
         taskRegistry.register(task);
         ctx.setTask(task);
+        log.info("已注册可取消任务 {}", task);
     }
 }

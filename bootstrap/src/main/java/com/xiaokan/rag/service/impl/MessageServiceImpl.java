@@ -1,9 +1,11 @@
 package com.xiaokan.rag.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.xiaokan.common.UserContext;
 import com.xiaokan.error.BusinessException;
 import com.xiaokan.error.ErrorCode;
+import com.xiaokan.llm.model.ChatMessage;
 import com.xiaokan.llm.model.Role;
 import com.xiaokan.rag.dao.entity.MessageDO;
 import com.xiaokan.rag.dao.entity.MessageFeedbackDO;
@@ -12,6 +14,7 @@ import com.xiaokan.rag.dao.mapper.MessageMapper;
 import com.xiaokan.rag.service.MessageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.Collection;
 import java.util.List;
@@ -81,6 +84,31 @@ public class MessageServiceImpl implements MessageService {
     @Override
     public void dislike(String messageId) {
         toggleFeedback(messageId, -1);
+    }
+
+    @Override
+    public List<ChatMessage> loadMemory(int maxTurnSize, String conversationId, String excludeMessageId) {
+        if (maxTurnSize <= 0) {
+            return List.of();
+        }
+        LambdaQueryWrapper<MessageDO> wrapper = Wrappers.lambdaQuery(MessageDO.class)
+                .eq(MessageDO::getConversationId, conversationId)
+                .orderByDesc(MessageDO::getCreateTime)
+                .last("limit " + maxTurnSize * 2);
+        if (StringUtils.hasText(excludeMessageId)) {
+            // 当前请求的用户消息已由 PromptAssemblyStage 拼入，记忆中排除避免重复
+            wrapper.ne(MessageDO::getId, excludeMessageId);
+        }
+        List<MessageDO> list = messageMapper.selectList(wrapper);
+
+        if (list == null || list.isEmpty()) {
+            return List.of();
+        }
+        List<MessageDO> reversedList = list.reversed();
+
+        return reversedList.stream()
+                .map(message -> ChatMessage.of(Role.fromValue(message.getRole()), message.getContent()))
+                .collect(Collectors.toList());
     }
 
     /**

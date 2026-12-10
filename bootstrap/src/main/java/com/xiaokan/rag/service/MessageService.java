@@ -1,5 +1,6 @@
 package com.xiaokan.rag.service;
 
+import com.xiaokan.llm.model.ChatMessage;
 import com.xiaokan.rag.dao.entity.MessageDO;
 
 import java.util.Collection;
@@ -54,4 +55,13 @@ public interface MessageService {
      * @param messageId 消息ID
      */
     void dislike(String messageId);
+
+    /**
+     * 加载对话记忆（截至上一轮的历史，排除当前这条用户消息）
+     * @param maxTurnSize 最大轮数
+     * @param conversationId 会话ID
+     * @param excludeMessageId 当前请求的用户消息 ID，查询时排除
+     * @return 对话记忆
+     */
+    List<ChatMessage> loadMemory(int maxTurnSize, String conversationId, String excludeMessageId);
 }

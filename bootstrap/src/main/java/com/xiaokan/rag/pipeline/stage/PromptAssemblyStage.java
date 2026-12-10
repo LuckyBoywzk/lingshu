@@ -6,6 +6,7 @@ import com.xiaokan.rag.pipeline.ChatPipelineContext;
 import com.xiaokan.rag.pipeline.ChatPipelineStage;
 import com.xiaokan.rag.properties.ChatProperties;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
  * 拼接对话记忆 + 用户查询（有改写结果则用改写结果）生成 ChatRequest；
  * 后续检索块、system prompt 也在此阶段拼入。
  */
+@Slf4j
 @Order(600)
 @Component
 @RequiredArgsConstructor
@@ -33,6 +35,7 @@ public class PromptAssemblyStage implements ChatPipelineStage {
 
     @Override
     public void execute(ChatPipelineContext ctx) {
+        log.info("阶段6：组装最终请求");
         var builder = ChatRequest.builder()
                 .model(chatProperties.getModel())
                 .stream(true)
@@ -51,5 +54,6 @@ public class PromptAssemblyStage implements ChatPipelineStage {
         builder.addMessage(ChatMessage.user(query));
 
         ctx.setChatRequest(builder.build());
+        log.info("最终请求：{}", ctx.getChatRequest());
     }
 }

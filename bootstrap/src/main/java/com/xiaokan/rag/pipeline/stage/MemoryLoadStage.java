@@ -1,10 +1,15 @@
 package com.xiaokan.rag.pipeline.stage;
 
+import com.xiaokan.llm.model.ChatMessage;
 import com.xiaokan.rag.pipeline.ChatPipelineContext;
 import com.xiaokan.rag.pipeline.ChatPipelineStage;
+import com.xiaokan.rag.service.MessageService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 /**
  * 阶段 2：加载对话记忆（骨架占位）。
@@ -14,7 +19,10 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Order(200)
 @Component
+@RequiredArgsConstructor
 public class MemoryLoadStage implements ChatPipelineStage {
+
+    private final MessageService messageService;
 
     @Override
     public String name() {
@@ -23,6 +31,11 @@ public class MemoryLoadStage implements ChatPipelineStage {
 
     @Override
     public void execute(ChatPipelineContext ctx) {
-        // TODO: 查询当前会话最近 N 轮消息，组装为 ChatMessage 列表后 ctx.setMemory(...)
+        log.info("阶段2：加载对话记忆");
+        int maxTurnSize = 5;
+        List<ChatMessage> memory = messageService.loadMemory(maxTurnSize, ctx.getConversation().getId(),
+                ctx.getMessageId());
+        ctx.setMemory(memory);
+        log.info("已加载 {} 条对话历史", memory.size());
     }
 }

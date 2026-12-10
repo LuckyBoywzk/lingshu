@@ -14,9 +14,6 @@ public class GenerationTask {
     @Getter
     private final String conversationId;
 
-    @Getter
-    private final String messageId;
-
     /**
      * 上游请求取消动作（OkHttp call.cancel()），由 listener.onReady 回传后设置
      */

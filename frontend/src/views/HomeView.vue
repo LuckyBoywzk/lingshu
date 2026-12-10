@@ -485,8 +485,6 @@ function sendMessage(): void {
         // 使刷新后能停留在该会话消息页
         conv!.id = e.conversationId
         conv!.title = e.title
-        // meta 携带的是本次用户消息 ID，回填用于后续定位
-        userMsg.id = e.messageId
         if (activeId.value === '') {
           activeId.value = e.conversationId
           router.replace(`/conversation/${e.conversationId}`)

@@ -19,4 +19,13 @@ public enum Role {
     public String getValue() {
         return value;
     }
+
+    public static Role fromValue(String value) {
+        for (Role role : Role.values()) {
+            if (role.value.equals(value)) {
+                return role;
+            }
+        }
+        throw new IllegalArgumentException("Invalid Role value: " + value);
+    }
 }

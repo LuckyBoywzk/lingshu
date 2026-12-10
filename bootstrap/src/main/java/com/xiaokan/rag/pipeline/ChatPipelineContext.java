@@ -31,7 +31,7 @@ public class ChatPipelineContext {
     private final boolean newConversation;
 
     /**
-     * 用户消息 ID（落库后生成，meta 事件携带）
+     * 用户消息 ID（落库后生成，记忆加载时排除当前消息用）
      */
     private final String messageId;
 

@@ -16,11 +16,6 @@ public class MetaEvent {
     private final String conversationId;
 
     /**
-     * 本次用户消息 ID
-     */
-    private final String messageId;
-
-    /**
      * 兜底标题（用户消息截断生成；finish 事件里的标题是 LLM 生成的最终标题）
      */
     private final String title;
