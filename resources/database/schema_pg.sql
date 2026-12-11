@@ -22,29 +22,6 @@ COMMENT ON COLUMN "t_user".create_time IS '创建时间';
 COMMENT ON COLUMN "t_user".update_time IS '更新时间';
 COMMENT ON COLUMN "t_user".deleted     IS '删除标志';
 
--- 知识库表
-CREATE TABLE "t_knowledge_base" (
-    id              VARCHAR(32)  PRIMARY KEY,
-    name            VARCHAR(128) NOT NULL,
-    embedding_model VARCHAR(128) NOT NULL,
-    collection_name VARCHAR(128) NOT NULL UNIQUE,
-    create_by       VARCHAR(32)  NOT NULL,
-    update_by       VARCHAR(32),
-    create_time     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    deleted         INT          NOT NULL DEFAULT 0
-);
-COMMENT ON TABLE  "t_knowledge_base"                  IS '知识库表';
-COMMENT ON COLUMN "t_knowledge_base".id               IS '主键ID（雪花算法生成）';
-COMMENT ON COLUMN "t_knowledge_base".name             IS '知识库名称';
-COMMENT ON COLUMN "t_knowledge_base".embedding_model  IS '嵌入模型标识';
-COMMENT ON COLUMN "t_knowledge_base".collection_name  IS 'Collection名称';
-COMMENT ON COLUMN "t_knowledge_base".create_by        IS '创建人';
-COMMENT ON COLUMN "t_knowledge_base".update_by        IS '更新人';
-COMMENT ON COLUMN "t_knowledge_base".create_time      IS '创建时间';
-COMMENT ON COLUMN "t_knowledge_base".update_time      IS '更新时间';
-COMMENT ON COLUMN "t_knowledge_base".deleted          IS '删除标志';
-
 -- 会话表
 CREATE TABLE "t_conversation" (
     id          VARCHAR(32)  PRIMARY KEY,
@@ -107,3 +84,93 @@ COMMENT ON COLUMN "t_message_feedback".create_time IS '创建时间';
 -- 同一用户对同一消息仅允许一条反馈记录（点赞/点踩互斥，切换时更新）
 CREATE UNIQUE INDEX "uk_feedback_message_user" ON "t_message_feedback" ("message_id", "user_id");
 CREATE INDEX "idx_feedback_message_id" ON "t_message_feedback" ("message_id");
+
+-- 知识库表
+CREATE TABLE "t_knowledge_base" (
+    id              VARCHAR(32)  PRIMARY KEY,
+    name            VARCHAR(128) NOT NULL,
+    embedding_model VARCHAR(128) NOT NULL,
+    collection_name VARCHAR(128) NOT NULL UNIQUE,
+    create_by       VARCHAR(32)  NOT NULL,
+    update_by       VARCHAR(32),
+    create_time     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted         INT          NOT NULL DEFAULT 0
+);
+COMMENT ON TABLE  "t_knowledge_base"                  IS '知识库表';
+COMMENT ON COLUMN "t_knowledge_base".id               IS '主键ID（雪花算法生成）';
+COMMENT ON COLUMN "t_knowledge_base".name             IS '知识库名称';
+COMMENT ON COLUMN "t_knowledge_base".embedding_model  IS '嵌入模型标识';
+COMMENT ON COLUMN "t_knowledge_base".collection_name  IS 'Collection名称';
+COMMENT ON COLUMN "t_knowledge_base".create_by        IS '创建人';
+COMMENT ON COLUMN "t_knowledge_base".update_by        IS '更新人';
+COMMENT ON COLUMN "t_knowledge_base".create_time      IS '创建时间';
+COMMENT ON COLUMN "t_knowledge_base".update_time      IS '更新时间';
+COMMENT ON COLUMN "t_knowledge_base".deleted          IS '删除标志';
+
+-- 文档表
+CREATE TABLE "t_document" (
+    id                VARCHAR(32)  PRIMARY KEY,
+    knowledge_base_id VARCHAR(32)  NOT NULL,
+    name              VARCHAR(255) NOT NULL,
+    file_type         VARCHAR(32),
+    file_size         BIGINT,
+    chunk_count       INT          NOT NULL DEFAULT 0,
+    status            VARCHAR(32)  NOT NULL DEFAULT 'pending',
+    error_msg         VARCHAR(512),
+    create_time       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted           INT          NOT NULL DEFAULT 0
+);
+COMMENT ON TABLE  "t_document"                  IS '文档表';
+COMMENT ON COLUMN "t_document".id               IS '主键ID（雪花算法生成）';
+COMMENT ON COLUMN "t_document".knowledge_base_id IS '所属知识库ID';
+COMMENT ON COLUMN "t_document".name             IS '文件名（含扩展名）';
+COMMENT ON COLUMN "t_document".file_type        IS '文件类型(pdf/md/txt/docx)';
+COMMENT ON COLUMN "t_document".file_size        IS '文件大小（字节）';
+COMMENT ON COLUMN "t_document".chunk_count      IS '分块数量（分块完成后回填）';
+COMMENT ON COLUMN "t_document".status           IS '处理状态(pending/processing/completed/failed)';
+COMMENT ON COLUMN "t_document".error_msg        IS '失败原因';
+COMMENT ON COLUMN "t_document".create_time      IS '创建时间';
+COMMENT ON COLUMN "t_document".update_time      IS '更新时间';
+COMMENT ON COLUMN "t_document".deleted          IS '删除标志';
+
+CREATE INDEX "idx_document_kb_id" ON "t_document" ("knowledge_base_id");
+
+-- 文档分块表
+CREATE TABLE "t_document_chunk" (
+    id                VARCHAR(32) PRIMARY KEY,
+    document_id       VARCHAR(32) NOT NULL,
+    knowledge_base_id VARCHAR(32) NOT NULL,
+    chunk_index       INT         NOT NULL,
+    content           TEXT        NOT NULL,
+    token_count       INT,
+    create_time       TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted           INT         NOT NULL DEFAULT 0
+);
+COMMENT ON TABLE  "t_document_chunk"                  IS '文档分块表';
+COMMENT ON COLUMN "t_document_chunk".id               IS '主键ID（雪花算法生成）';
+COMMENT ON COLUMN "t_document_chunk".document_id      IS '所属文档ID';
+COMMENT ON COLUMN "t_document_chunk".knowledge_base_id IS '冗余知识库ID（检索/清理免join）';
+COMMENT ON COLUMN "t_document_chunk".chunk_index      IS '块在文档内的序号（从0开始，保序）';
+COMMENT ON COLUMN "t_document_chunk".content          IS '块文本';
+COMMENT ON COLUMN "t_document_chunk".token_count      IS '块token数';
+COMMENT ON COLUMN "t_document_chunk".create_time      IS '创建时间';
+COMMENT ON COLUMN "t_document_chunk".deleted          IS '删除标志';
+
+CREATE INDEX "idx_chunk_doc_id" ON "t_document_chunk" ("document_id");
+CREATE INDEX "idx_chunk_kb_id" ON "t_document_chunk" ("knowledge_base_id");
+
+-- 向量表
+CREATE TABLE "t_embedding" (
+    chunk_id          VARCHAR(32)   PRIMARY KEY,
+    knowledge_base_id VARCHAR(32)   NOT NULL,
+    embedding         vector(1024)  NOT NULL
+);
+COMMENT ON TABLE  "t_embedding"                  IS '向量表';
+COMMENT ON COLUMN "t_embedding".chunk_id         IS '分块ID（对应t_document_chunk.id，一对一）';
+COMMENT ON COLUMN "t_embedding".knowledge_base_id IS '冗余知识库ID（向量检索按库过滤）';
+COMMENT ON COLUMN "t_embedding".embedding        IS '向量（全局统一维度1024，候选模型需支持dimensions参数）';
+
+CREATE INDEX "idx_embedding_kb_id" ON "t_embedding" ("knowledge_base_id");
+CREATE INDEX "idx_embedding_hnsw" ON "t_embedding" USING hnsw ("embedding" vector_cosine_ops);
