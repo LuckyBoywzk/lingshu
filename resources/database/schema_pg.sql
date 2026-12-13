@@ -1,6 +1,11 @@
 -- 创建数据库
 CREATE DATABASE lingshu;
 
+-- 启用 pgvector 扩展（注意：必须连接到 lingshu 库执行，例如：
+-- docker exec -it postgres psql -U postgres -d lingshu -f schema_pg.sql
+-- 若整份脚本在默认 postgres 库上执行，扩展会装错库）
+CREATE EXTENSION IF NOT EXISTS vector;
+
 -- 用户表
 CREATE TABLE "t_user" (
     id          VARCHAR(32) PRIMARY KEY,
