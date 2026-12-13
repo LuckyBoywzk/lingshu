@@ -9,7 +9,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { logout } from '@/api/auth'
-import { currentUser } from '@/auth/session'
+import { currentUser, clearSession } from '@/auth/session'
 import { openLoginModal } from '@/auth/loginModal'
 import { deleteConversation, listConversations, renameConversation, type ConversationVO } from '@/api/conversation'
 import { listMessages, likeMessage, dislikeMessage, type MessageVO } from '@/api/message'
@@ -798,7 +798,8 @@ async function handleLogout(): Promise<void> {
     await logout()
     // currentUser 置空后由其 watcher 清空会话数据并回新建会话空态
   } catch {
-    // 登出接口失败时保持登录态，用户可重试
+    // 登出是本地幂等操作：无论后端结果如何都清除本地登录态，避免 token 过期后卡死
+    clearSession()
     loggingOut.value = false
   }
 }

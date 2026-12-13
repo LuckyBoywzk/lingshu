@@ -1,5 +1,6 @@
 package com.xiaokan.error;
 
+import cn.dev33.satoken.exception.NotLoginException;
 import com.xiaokan.common.Result;
 import com.xiaokan.common.Results;
 import lombok.extern.slf4j.Slf4j;
@@ -17,5 +18,14 @@ public class GlobalExceptionHandler {
     public Result<?> handleBusinessException(BusinessException e) {
         log.error("业务异常：{}", e.getMessage());
         return Results.fail(e.getCode(), e.getMessage());
+    }
+
+    /**
+     * 未登录/登录过期：返回 401 业务码，前端据此清除本地登录态并弹出登录弹窗
+     */
+    @ExceptionHandler(NotLoginException.class)
+    public Result<?> handleNotLoginException(NotLoginException e) {
+        log.warn("未登录访问：{}", e.getMessage());
+        return Results.fail(401, "未登录或登录已过期");
     }
 }

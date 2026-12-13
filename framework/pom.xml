@@ -29,5 +29,12 @@
             <artifactId>hutool-all</artifactId>
             <version>5.8.48</version>
         </dependency>
+
+        <!-- Sa-Token（GlobalExceptionHandler 需要捕获 NotLoginException） -->
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-spring-boot4-starter</artifactId>
+            <version>1.46.0</version>
+        </dependency>
     </dependencies>
 </project>
