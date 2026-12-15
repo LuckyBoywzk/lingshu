@@ -628,6 +628,12 @@ const collapsed = ref(false)
 /** 底部用户菜单（···）是否展开 */
 const userMenuOpen = ref(false)
 
+/** 管理后台在新标签页打开，不打断当前对话界面 */
+function openAdmin(): void {
+  userMenuOpen.value = false
+  window.open('/admin', '_blank')
+}
+
 // ==================== 会话按时间分组 ====================
 
 interface ConversationGroup {
@@ -883,6 +889,20 @@ async function handleLogout(): Promise<void> {
                 <span class="user-menu-trigger">···</span>
               </div>
               <div v-if="userMenuOpen" class="user-menu">
+                <button class="menu-item" @click="openAdmin">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 21v-7" />
+                    <path d="M4 10V3" />
+                    <path d="M12 21v-9" />
+                    <path d="M12 8V3" />
+                    <path d="M20 21v-5" />
+                    <path d="M20 12V3" />
+                    <line x1="2" y1="14" x2="6" y2="14" />
+                    <line x1="10" y1="8" x2="14" y2="8" />
+                    <line x1="18" y1="16" x2="22" y2="16" />
+                  </svg>
+                  管理后台
+                </button>
                 <button class="menu-item" :disabled="loggingOut" @click="handleLogout">
                   {{ loggingOut ? '退出中…' : '退出登录' }}
                 </button>
@@ -1149,7 +1169,9 @@ async function handleLogout(): Promise<void> {
 }
 
 .menu-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   width: 100%;
   padding: 8px 10px;
   border: none;
@@ -1160,6 +1182,11 @@ async function handleLogout(): Promise<void> {
   text-align: left;
   cursor: pointer;
   transition: background 0.2s;
+}
+
+.menu-item svg {
+  flex: none;
+  color: #6b7484;
 }
 
 .menu-item:hover:not(:disabled) {

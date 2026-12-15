@@ -1,5 +1,8 @@
-# openspec
+# 自定义
 openspec/
+.trae/
+.agents
+skills-lock.json
 
 HELP.md
 target/

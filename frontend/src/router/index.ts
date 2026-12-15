@@ -1,5 +1,5 @@
 /**
- * 路由配置：/ 首页新建会话、/conversation/:id 会话消息页。
+ * 路由配置：/ 首页新建会话、/conversation/:id 会话消息页、/admin 管理后台。
  * 未登录同样可浏览首页（登录通过全局弹窗完成，不再有独立登录页）
  */
 import { createRouter, createWebHistory } from 'vue-router'
@@ -16,6 +16,42 @@ const router = createRouter({
       path: '/conversation/:id',
       name: 'conversation',
       component: () => import('@/views/HomeView.vue'),
+    },
+    {
+      path: '/admin',
+      component: () => import('@/views/admin/AdminLayout.vue'),
+      children: [
+        {
+          path: '',
+          name: 'admin-overview',
+          component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+          meta: { title: '概览' },
+        },
+        {
+          path: 'kb',
+          name: 'admin-kb',
+          component: () => import('@/views/admin/AdminKbView.vue'),
+          meta: { title: '知识库' },
+        },
+        {
+          path: 'users',
+          name: 'admin-users',
+          component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+          meta: { title: '用户管理' },
+        },
+        {
+          path: 'ai',
+          name: 'admin-ai',
+          component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+          meta: { title: 'AI 管理' },
+        },
+        {
+          path: 'system',
+          name: 'admin-system',
+          component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+          meta: { title: '系统管理' },
+        },
+      ],
     },
   ],
 })
