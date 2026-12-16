@@ -2,7 +2,6 @@ package com.xiaokan.rag.pipeline;
 
 import com.xiaokan.llm.model.ChatMessage;
 import com.xiaokan.llm.model.ChatRequest;
-import com.xiaokan.rag.dao.entity.ConversationDO;
 import com.xiaokan.rag.sse.ChatSseSender;
 import com.xiaokan.rag.task.GenerationTask;
 import lombok.Builder;
@@ -23,17 +22,15 @@ public class ChatPipelineContext {
 
     // ==================== 请求级固定参数（管道入口写入，全程只读） ====================
 
-    private final ConversationDO conversation;
+    /**
+     * 对话id
+     */
+    private final String conversationId;
 
     /**
-     * 是否为新会话的第一条消息（只有此时才生成 LLM 标题）
+     * 用户id
      */
-    private final boolean newConversation;
-
-    /**
-     * 用户消息 ID（落库后生成，记忆加载时排除当前消息用）
-     */
-    private final String messageId;
+    private final String userId;
 
     /**
      * 用户原始输入
@@ -48,15 +45,13 @@ public class ChatPipelineContext {
     private final ChatSseSender sender;
 
     /**
-     * 请求级固定参数构造器：仅这 6 个字段进入 builder
+     * 请求级固定参数构造器
      */
     @Builder
-    ChatPipelineContext(ConversationDO conversation, boolean newConversation,
-                        String messageId, String userMessage, Boolean isThinking,
-                        ChatSseSender sender) {
-        this.conversation = conversation;
-        this.newConversation = newConversation;
-        this.messageId = messageId;
+    ChatPipelineContext(String conversationId, String userId, String userMessage,
+                        Boolean isThinking, ChatSseSender sender) {
+        this.conversationId = conversationId;
+        this.userId = userId;
         this.userMessage = userMessage;
         this.isThinking = isThinking;
         this.sender = sender;

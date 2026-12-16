@@ -1,11 +1,13 @@
 package com.xiaokan.common;
 
+import com.alibaba.ttl.TransmittableThreadLocal;
+
 /**
  * 用户上下文
  */
 public class UserContext {
 
-    private static final ThreadLocal<LoginUser> USER_CONTEXT = new ThreadLocal<>();
+    private static final TransmittableThreadLocal<LoginUser> USER_CONTEXT = new TransmittableThreadLocal<>();
 
     public static String getUserId() {
         return USER_CONTEXT.get().getUserId();

@@ -33,7 +33,6 @@ public class ChatStreamHandler {
     private final ConversationService conversationService;
     private final MessageService messageService;
     private final GenerationTaskRegistry taskRegistry;
-    private final ChatTitleGenerator titleGenerator;
 
     /**
      * 每次流式请求调用一次，返回捕获了请求级参数的监听器
@@ -129,7 +128,7 @@ public class ChatStreamHandler {
 
         // assistant 回复落库，消息 ID 随 finish 事件回传前端（点赞点踩同步用）
         String messageId = messageService.persistAssistantMessage(
-                handle.getConversation().getId(),
+                handle.getConversationId(),
                 ctx.getAnswerText(),
                 ctx.getReasoningText(),
                 ctx.getReasoningTime(),
@@ -137,10 +136,8 @@ public class ChatStreamHandler {
                 usage != null ? usage.getTotalTokens() : null);
 
         // 生成最终标题（仅新会话；生成失败内部退回兜底标题），并更新会话
-        ConversationDO conversation = handle.getConversation();
-        if (handle.isNewConversation()) {
-            conversation.setTitle(titleGenerator.generateTitle(ctx.getAnswerText(), conversation.getTitle()));
-        }
+        String conversationId = handle.getConversationId();
+        ConversationDO conversation = getConversationDO(conversationId);
         conversation.setStatus(ConversationStatus.FINISHED.getValue());
         conversationService.update(conversation);
 
@@ -155,12 +152,17 @@ public class ChatStreamHandler {
         cleanup(handle);
     }
 
+    private ConversationDO getConversationDO(String conversationId) {
+        return conversationService.get(conversationId);
+    }
+
     /**
      * 取消收尾：半截内容落库（结束原因记 stopped）→ 会话状态 → canceled 事件 → 清理
      */
     private void finishCanceled(ChatStreamHandle handle) {
         ConversationContext ctx = handle.getContext();
-        ConversationDO conversation = handle.getConversation();
+        String conversationId = handle.getConversationId();
+        ConversationDO conversation = getConversationDO(conversationId);
         conversation.setStatus(ConversationStatus.STOPPED.getValue());
         conversationService.update(conversation);
 
@@ -185,8 +187,9 @@ public class ChatStreamHandler {
      * 异常收尾：完整异常仅落后端日志，前端只提示简短文案（避免暴露堆栈/SQL 等内部细节）
      */
     private void finishError(ChatStreamHandle handle, Throwable error) {
-        log.error("流式生成异常 conversationId={}", handle.getConversation().getId(), error);
-        ConversationDO conversation = handle.getConversation();
+        log.error("流式生成异常 conversationId={}", handle.getConversationId(), error);
+        String conversationId = handle.getConversationId();
+        ConversationDO conversation = getConversationDO(conversationId);
         conversation.setStatus(ConversationStatus.FAILED.getValue());
         conversationService.update(conversation);
 

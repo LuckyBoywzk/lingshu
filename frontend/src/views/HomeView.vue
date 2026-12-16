@@ -480,11 +480,12 @@ function sendMessage(): void {
     { conversationId: conv.id || undefined, isThinking: deepThink.value, message: text },
     {
       onMeta(e) {
-        // 首个事件：回填会话 ID（含新增会话）与兜底标题。
+        // 首个事件：回填会话 ID（含新增会话），标题不随 meta 下发，
+        // 缺失时兜底展示为"新对话"，最终标题由 finish 事件回填。
         // 新会话创建时 activeId 暂存空串，这里同步为后端真实 ID 并写入 URL，
         // 使刷新后能停留在该会话消息页
         conv!.id = e.conversationId
-        conv!.title = e.title
+        if (!conv!.title) conv!.title = '新对话'
         if (activeId.value === '') {
           activeId.value = e.conversationId
           router.replace(`/conversation/${e.conversationId}`)

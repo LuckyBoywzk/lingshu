@@ -2,6 +2,7 @@ package com.xiaokan.rag.service;
 
 import com.xiaokan.llm.model.ChatMessage;
 import com.xiaokan.rag.dao.entity.MessageDO;
+import com.xiaokan.rag.service.bo.ConversationMessageBO;
 
 import java.util.Collection;
 import java.util.List;
@@ -22,14 +23,6 @@ public interface MessageService {
      * @return messageId → 反馈类型（1点赞/-1点踩），无反馈的消息不在结果中
      */
     Map<String, Integer> getFeedbackMap(Collection<String> messageIds);
-
-    /**
-     * 用户消息落库，返回回填的消息 ID（流式聊天同步阶段调用）
-     * @param conversationId 会话ID
-     * @param content 用户消息正文
-     * @return 消息 ID
-     */
-    String persistUserMessage(String conversationId, String content);
 
     /**
      * assistant 回复落库（正常收尾 / 取消收尾共用），返回回填的消息 ID
@@ -57,11 +50,17 @@ public interface MessageService {
     void dislike(String messageId);
 
     /**
-     * 加载对话记忆（截至上一轮的历史，排除当前这条用户消息）
+     * 加载对话记忆
      * @param maxTurnSize 最大轮数
      * @param conversationId 会话ID
-     * @param excludeMessageId 当前请求的用户消息 ID，查询时排除
      * @return 对话记忆
      */
-    List<ChatMessage> loadMemory(int maxTurnSize, String conversationId, String excludeMessageId);
+    List<ChatMessage> listMessages(int maxTurnSize, String conversationId);
+
+    /**
+     * 添加消息
+     * @param messageBO 消息业务对象
+     * @return 消息id
+     */
+    String addMessage(ConversationMessageBO messageBO);
 }

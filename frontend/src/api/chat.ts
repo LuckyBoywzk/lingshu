@@ -7,10 +7,9 @@
  */
 import { request } from './request'
 
-/** meta 事件 payload：会话 ID 与兜底标题 */
+/** meta 事件 payload：会话 ID */
 export interface MetaEvent {
   conversationId: string
-  title: string
 }
 
 /** reasoning / message 事件共用 payload：增量文本 */

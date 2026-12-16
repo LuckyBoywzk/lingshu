@@ -6,8 +6,9 @@ import com.xiaokan.error.BusinessException;
 import com.xiaokan.error.ErrorCode;
 import com.xiaokan.rag.dao.entity.ConversationDO;
 import com.xiaokan.rag.dao.mapper.ConversationMapper;
-import com.xiaokan.rag.dao.mapper.MessageMapper;
+import com.xiaokan.rag.service.ChatTitleGenerator;
 import com.xiaokan.rag.service.ConversationService;
+import com.xiaokan.rag.service.bo.ConversationCreateBO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -18,25 +19,7 @@ import java.util.List;
 public class ConversationServiceImpl implements ConversationService {
 
     private final ConversationMapper conversationMapper;
-    private final MessageMapper messageMapper;
-
-    @Override
-    public ConversationDO getOrCreateOwned(String conversationId) {
-        String userId = UserContext.getUserId();
-        ConversationDO conversationDO = conversationMapper.selectById(conversationId);
-        if (conversationDO == null) {
-            ConversationDO newConversationDO = new ConversationDO();
-            newConversationDO.setTitle("新对话");
-            newConversationDO.setUserId(userId);
-            conversationMapper.insert(newConversationDO);
-            return newConversationDO;
-        }
-        String uId = conversationDO.getUserId();
-        if (!uId.equals(userId)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
-        }
-        return conversationDO;
-    }
+    private final ChatTitleGenerator titleGenerator;
 
     @Override
     public ConversationDO get(String conversationId) {
@@ -72,5 +55,25 @@ public class ConversationServiceImpl implements ConversationService {
         if (row <= 0) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR);
         }
+    }
+
+    @Override
+    public void createOrUpdate(ConversationCreateBO conversationCreateBO) {
+        String conversationId = conversationCreateBO.getConversationId();
+        ConversationDO existing = conversationMapper.selectById(conversationId);
+        if (existing == null) {
+            String title = titleGenerator.generateTitle(conversationCreateBO.getQuestion(), conversationCreateBO.getTitle());
+            // 创建新会话
+            ConversationDO record = new ConversationDO();
+            record.setId(conversationId);
+            record.setTitle(title);
+            record.setStatus(conversationCreateBO.getStatus());
+            record.setUserId(conversationCreateBO.getUserId());
+            conversationMapper.insert(record);
+            return;
+        }
+        // 已有会话：新一轮对话开始，重置状态
+        existing.setStatus(conversationCreateBO.getStatus());
+        conversationMapper.updateById(existing);
     }
 }

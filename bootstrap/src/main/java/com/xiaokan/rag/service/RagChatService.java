@@ -2,7 +2,7 @@ package com.xiaokan.rag.service;
 
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-public interface RagStreamChatService {
+public interface RagChatService {
     /**
      * 流式聊天
      *

@@ -2,7 +2,7 @@ package com.xiaokan.rag.controller;
 
 import com.xiaokan.common.Result;
 import com.xiaokan.common.Results;
-import com.xiaokan.rag.service.RagStreamChatService;
+import com.xiaokan.rag.service.RagChatService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +18,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RequiredArgsConstructor
 public class RagStreamChatController {
 
-    private final RagStreamChatService ragStreamChatService;
+    private final RagChatService ragChatService;
 
     @GetMapping(value = "/rag/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(@RequestParam(required = false) String conversationId,
@@ -26,7 +26,7 @@ public class RagStreamChatController {
                            String message) {
         // 0L 表示永不超时，长对话（尤其是深度思考）不会被容器掐断
         SseEmitter sseEmitter = new SseEmitter(0L);
-        ragStreamChatService.streamChat(conversationId, isThinking, message, sseEmitter);
+        ragChatService.streamChat(conversationId, isThinking, message, sseEmitter);
         return sseEmitter;
     }
 
@@ -36,6 +36,6 @@ public class RagStreamChatController {
      */
     @PostMapping("/rag/chat/cancel")
     public Result<Boolean> cancel(@RequestParam String conversationId) {
-        return Results.success(ragStreamChatService.cancel(conversationId));
+        return Results.success(ragChatService.cancel(conversationId));
     }
 }

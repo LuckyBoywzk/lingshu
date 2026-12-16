@@ -22,7 +22,6 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class MetaEmitStage implements ChatPipelineStage {
-
     private final GenerationTaskRegistry taskRegistry;
 
     @Override
@@ -37,10 +36,8 @@ public class MetaEmitStage implements ChatPipelineStage {
 
     @Override
     public void execute(ChatPipelineContext ctx) {
-        log.info("阶段1：发送 meta 事件并注册可取消任务");
         boolean metaSend = ctx.getSender().send(ChatEventType.META, MetaEvent.builder()
-                .conversationId(ctx.getConversation().getId())
-                .title(ctx.getConversation().getTitle())
+                .conversationId(ctx.getConversationId())
                 .build());
         if (!metaSend) {
             // 前端开场就断开，没必要再发起 LLM 调用
@@ -49,9 +46,8 @@ public class MetaEmitStage implements ChatPipelineStage {
             return;
         }
 
-        GenerationTask task = new GenerationTask(ctx.getConversation().getId());
+        GenerationTask task = new GenerationTask(ctx.getConversationId());
         taskRegistry.register(task);
         ctx.setTask(task);
-        log.info("已注册可取消任务 {}", task);
     }
 }

@@ -35,7 +35,6 @@ public class PromptAssemblyStage implements ChatPipelineStage {
 
     @Override
     public void execute(ChatPipelineContext ctx) {
-        log.info("阶段6：组装最终请求");
         var builder = ChatRequest.builder()
                 .model(chatProperties.getModel())
                 .stream(true)
@@ -54,6 +53,5 @@ public class PromptAssemblyStage implements ChatPipelineStage {
         builder.addMessage(ChatMessage.user(query));
 
         ctx.setChatRequest(builder.build());
-        log.info("最终请求：{}", ctx.getChatRequest());
     }
 }

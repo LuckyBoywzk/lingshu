@@ -35,7 +35,7 @@ public class ChatPipeline {
                 }
                 if (ctx.getTask() != null && ctx.getTask().isCanceled()) {
                     log.debug("管道阶段前检测到取消，停止执行 conversationId={} stage={}",
-                            ctx.getConversation().getId(), stage.name());
+                            ctx.getConversationId(), stage.name());
                     return;
                 }
                 try {
@@ -47,7 +47,7 @@ public class ChatPipeline {
             }
         } catch (Exception e) {
             // 阶段失败处理本身出错的最后兜底，避免虚拟线程静默死亡导致连接悬挂
-            log.error("管道编排兜底异常 conversationId={}", ctx.getConversation().getId(), e);
+            log.error("管道编排兜底异常 conversationId={}", ctx.getConversationId(), e);
             ctx.getSender().send(ChatEventType.ERROR, ErrorEvent.builder()
                     .code(ErrorCode.INTERNAL_ERROR.getCode())
                     .message("生成失败，请稍后重试")
@@ -62,7 +62,7 @@ public class ChatPipeline {
     private void handleStageFailure(ChatPipelineContext ctx, ChatPipelineStage stage, Exception e) {
         if (stage.required()) {
             log.error("必需管道阶段失败 conversationId={} stage={}",
-                    ctx.getConversation().getId(), stage.name(), e);
+                    ctx.getConversationId(), stage.name(), e);
             ctx.getSender().send(ChatEventType.ERROR, ErrorEvent.builder()
                     .code(ErrorCode.INTERNAL_ERROR.getCode())
                     .message("生成失败，请稍后重试")
@@ -71,7 +71,7 @@ public class ChatPipeline {
         } else {
             // 降级继续：缺了记忆/改写/意图/检索，退化为基础问答
             log.warn("可选管道阶段失败，降级跳过 conversationId={} stage={}",
-                    ctx.getConversation().getId(), stage.name(), e);
+                    ctx.getConversationId(), stage.name(), e);
         }
     }
 }

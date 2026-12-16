@@ -1,6 +1,5 @@
 package com.xiaokan.rag.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.xiaokan.common.UserContext;
 import com.xiaokan.error.BusinessException;
@@ -12,9 +11,9 @@ import com.xiaokan.rag.dao.entity.MessageFeedbackDO;
 import com.xiaokan.rag.dao.mapper.MessageFeedbackMapper;
 import com.xiaokan.rag.dao.mapper.MessageMapper;
 import com.xiaokan.rag.service.MessageService;
+import com.xiaokan.rag.service.bo.ConversationMessageBO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 
 import java.util.Collection;
 import java.util.List;
@@ -52,16 +51,6 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    public String persistUserMessage(String conversationId, String content) {
-        MessageDO messageDO = new MessageDO();
-        messageDO.setConversationId(conversationId);
-        messageDO.setRole(Role.USER.getValue());
-        messageDO.setContent(content);
-        messageMapper.insert(messageDO);
-        return messageDO.getId();
-    }
-
-    @Override
     public String persistAssistantMessage(String conversationId, String content, String reasoningContent,
                                           Integer reasoningTime, String finishReason, Integer totalTokens) {
         MessageDO messageDO = new MessageDO();
@@ -87,19 +76,16 @@ public class MessageServiceImpl implements MessageService {
     }
 
     @Override
-    public List<ChatMessage> loadMemory(int maxTurnSize, String conversationId, String excludeMessageId) {
+    public List<ChatMessage> listMessages(int maxTurnSize, String conversationId) {
         if (maxTurnSize <= 0) {
             return List.of();
         }
-        LambdaQueryWrapper<MessageDO> wrapper = Wrappers.lambdaQuery(MessageDO.class)
-                .eq(MessageDO::getConversationId, conversationId)
-                .orderByDesc(MessageDO::getCreateTime)
-                .last("limit " + maxTurnSize * 2);
-        if (StringUtils.hasText(excludeMessageId)) {
-            // 当前请求的用户消息已由 PromptAssemblyStage 拼入，记忆中排除避免重复
-            wrapper.ne(MessageDO::getId, excludeMessageId);
-        }
-        List<MessageDO> list = messageMapper.selectList(wrapper);
+        List<MessageDO> list = messageMapper.selectList(
+                Wrappers.lambdaQuery(MessageDO.class)
+                        .eq(MessageDO::getConversationId, conversationId)
+                        .orderByDesc(MessageDO::getCreateTime)
+                        .last("limit " + maxTurnSize * 2)
+        );
 
         if (list == null || list.isEmpty()) {
             return List.of();
@@ -109,6 +95,16 @@ public class MessageServiceImpl implements MessageService {
         return reversedList.stream()
                 .map(message -> ChatMessage.of(Role.fromValue(message.getRole()), message.getContent()))
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public String addMessage(ConversationMessageBO messageBO) {
+        MessageDO messageDO = new MessageDO();
+        messageDO.setConversationId(messageBO.getConversationId());
+        messageDO.setContent(messageBO.getContent());
+        messageDO.setRole(messageBO.getRole());
+        messageMapper.insert(messageDO);
+        return messageDO.getId();
     }
 
     /**

@@ -14,9 +14,4 @@ public class MetaEvent {
      * 会话 ID（新会话由后端生成，前端据此跳转会话页）
      */
     private final String conversationId;
-
-    /**
-     * 兜底标题（用户消息截断生成；finish 事件里的标题是 LLM 生成的最终标题）
-     */
-    private final String title;
 }
