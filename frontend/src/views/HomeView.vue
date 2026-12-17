@@ -80,8 +80,8 @@ const currentMessages = computed(() => activeConversation.value?.messages ?? [])
 // ==================== 输入与流式状态 ====================
 
 const input = ref('')
-/** 深度思考模式开关 */
-const deepThink = ref(false)
+/** 深度思考模式开关（默认开启） */
+const deepThink = ref(true)
 /** 是否正在流式输出（输出中发送按钮变停止按钮） */
 const streaming = ref(false)
 /** 当前流式连接的会话引用（meta 事件回填 ID 前 id 为空） */
@@ -91,6 +91,8 @@ let terminalReceived = false
 let source: EventSource | null = null
 
 const messagesEl = ref<HTMLElement | null>(null)
+/** 对话区容器：用于兜底复位被 scrollIntoView 污染的滚动偏移 */
+const chatAreaEl = ref<HTMLElement | null>(null)
 
 // ==================== 自动滚动（贴底跟随） ====================
 
@@ -265,6 +267,7 @@ async function loadConversations(): Promise<void> {
 // 未登录时不发起会话列表请求，登录成功后由 currentUser watcher 加载
 onMounted(() => {
   if (isLoggedIn.value) void loadConversations()
+  window.addEventListener('keydown', onGlobalKeydown)
 })
 
 /** 登录态变化：登录成功加载会话列表（并校验 URL 会话归属）；退出清空数据回空态 */
@@ -274,7 +277,6 @@ watch(currentUser, (user, prev) => {
   } else if (!user && prev) {
     conversations.value = []
     activeId.value = null
-    userMenuOpen.value = false
     if (route.path !== '/') router.replace('/')
   }
 })
@@ -418,6 +420,39 @@ async function confirmDelete(): Promise<void> {
     // 删除失败保持列表不变
   } finally {
     deleteTarget.value = null
+  }
+}
+
+// ==================== 会话标题（内容区左上角展示与重命名） ====================
+
+/** 内容区左上角标题是否处于编辑态 */
+const headerEditing = ref(false)
+const headerEditingTitle = ref('')
+const headerRenameEl = ref<HTMLInputElement | null>(null)
+
+/** 点击标题进入编辑态；流式输出中或会话未落库（无 ID）时不可编辑 */
+function startHeaderRename(): void {
+  if (streaming.value || !activeConversation.value?.id) return
+  headerEditingTitle.value = activeConversation.value.title
+  headerEditing.value = true
+  void nextTick(() => headerRenameEl.value?.focus())
+}
+
+function cancelHeaderRename(): void {
+  headerEditing.value = false
+}
+
+/** 提交重命名：标题为空或未变化时视为取消，成功后同步侧栏列表项标题 */
+async function confirmHeaderRename(): Promise<void> {
+  const conv = activeConversation.value
+  const title = headerEditingTitle.value.trim()
+  headerEditing.value = false
+  if (!conv?.id || !title || title === conv.title) return
+  try {
+    await renameConversation(conv.id, title)
+    conv.title = title
+  } catch {
+    // 重命名失败保持原标题
   }
 }
 
@@ -597,6 +632,7 @@ onBeforeUnmount(() => {
   closeStream()
   stopThinkTicker()
   stopStickScroll()
+  window.removeEventListener('keydown', onGlobalKeydown)
   // 清理导航指示器的滚动防抖定时器
   if (navScrollTimer !== null) {
     clearTimeout(navScrollTimer)
@@ -622,17 +658,81 @@ function toggleDeepThink(): void {
   if (!streaming.value) deepThink.value = !deepThink.value
 }
 
+// ==================== 输入框自动增高 ====================
+
+const composerInputEl = ref<HTMLTextAreaElement | null>(null)
+
+/** 输入框最大高度（像素），超出后内部滚动 */
+const COMPOSER_MAX_HEIGHT = 160
+
+/** 内容变化后按 scrollHeight 自适应增高，封顶 160px 后内部滚动 */
+function autoResizeComposer(): void {
+  const el = composerInputEl.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_HEIGHT)}px`
+}
+
+watch(input, () => void nextTick(autoResizeComposer))
+
+// ==================== 快捷场景 ====================
+
+interface Scenario {
+  title: string
+  desc: string
+  prompt: string
+}
+
+/** 欢迎页 2x2 快捷场景卡片，点击后自动填入示例问题 */
+const scenarios: Scenario[] = [
+  {
+    title: '知识库智能问答',
+    desc: '基于已上传文档精准回答，支持答案溯源',
+    prompt: '请根据知识库中的文档，回答公司的报销流程和标准是什么，并给出信息来源。',
+  },
+  {
+    title: '文档总结与提炼',
+    desc: '快速浓缩长文档，提取核心要点与结论',
+    prompt: '请总结知识库中项目需求文档的核心内容，按模块列出关键要点。',
+  },
+  {
+    title: '跨文档对比分析',
+    desc: '多文档横向对比，定位差异与风险点',
+    prompt: '请对比知识库中新旧两版合同的主要条款差异，并指出需要注意的风险点。',
+  },
+  {
+    title: '知识库使用指南',
+    desc: '了解文档入库、检索与引用的工作原理',
+    prompt: '请说明灵枢知识库的工作原理：文档是如何解析、分块并向量化入库的？',
+  },
+]
+
+/** 点击快捷卡片：填入示例问题并聚焦输入框 */
+function applyScenario(prompt: string): void {
+  input.value = prompt
+  void nextTick(() => {
+    autoResizeComposer()
+    composerInputEl.value?.focus()
+  })
+}
+
+// ==================== 全局快捷键 ====================
+
+/** ⌘K / Ctrl+K 快捷开启新对话（与侧栏按钮右侧的 kbd 提示对应） */
+function onGlobalKeydown(e: KeyboardEvent): void {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    newConversation()
+  }
+}
+
 // ==================== 侧栏收起与用户菜单 ====================
 
 /** 侧栏是否收起 */
 const collapsed = ref(false)
 
-/** 底部用户菜单（···）是否展开 */
-const userMenuOpen = ref(false)
-
 /** 管理后台在新标签页打开，不打断当前对话界面 */
 function openAdmin(): void {
-  userMenuOpen.value = false
   window.open('/admin', '_blank')
 }
 
@@ -731,11 +831,17 @@ watch(
   () => void nextTick(updateActiveNav),
 )
 
-/** 点击导航项：平滑滚动定位到对应用户消息 */
+/** 点击导航项：手动定位到对应用户消息。
+ *  不能用 scrollIntoView：它会连带滚动所有可滚动祖先（含 overflow:hidden 的对话区），
+ *  把输入框与顶部按钮/标题整体顶出视口，因此只设置消息列表自身的滚动位置 */
 function scrollToUserMessage(index: number): void {
-  messagesEl.value
-    ?.querySelector<HTMLElement>(`.msg-row[data-index="${index}"]`)
-    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const container = messagesEl.value
+  const row = container?.querySelector<HTMLElement>(`.msg-row[data-index="${index}"]`)
+  if (!container || !row) return
+  // 兜底复位历史版本可能残留的对话区滚动偏移
+  const area = chatAreaEl.value
+  if (area && area.scrollTop !== 0) area.scrollTop = 0
+  container.scrollTo({ top: Math.max(0, row.offsetTop - 8), behavior: 'smooth' })
 }
 
 // ==================== 消息操作（复制 / 反馈 / token 用量） ====================
@@ -820,12 +926,10 @@ async function handleLogout(): Promise<void> {
       <aside class="sidebar" :class="{ collapsed }">
         <div class="sidebar-inner">
           <div class="sidebar-top">
-            <span class="brand"><img class="brand-logo" :src="logoUrl" alt="" />灵枢</span>
-            <button class="icon-btn" :title="collapsed ? '展开侧栏' : '收起侧栏'" @click="collapsed = !collapsed">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="4" width="18" height="16" rx="2.5" />
-                <line x1="9.5" y1="4" x2="9.5" y2="20" />
-              </svg>
+            <button class="brand" title="回到新对话" @click="newConversation">
+              <img class="brand-logo-img" :src="logoUrl" alt="" />
+              <span class="brand-name">灵枢</span>
+              <span class="brand-badge">AI</span>
             </button>
           </div>
 
@@ -835,12 +939,15 @@ async function handleLogout(): Promise<void> {
               <line x1="12" y1="8.5" x2="12" y2="15.5" />
               <line x1="8.5" y1="12" x2="15.5" y2="12" />
             </svg>
-            开启新对话
+            <span class="new-chat-text">开启新对话</span>
+            <span class="kbd">⌘K</span>
           </button>
 
           <div class="conv-list">
             <template v-for="group in groupedConversations" :key="group.label">
-              <div class="group-label">{{ group.label }}</div>
+              <div class="group-label">
+                <span>{{ group.label }}</span>
+              </div>
               <div
                 v-for="conv in group.items"
                 :key="conv.id || conv.title"
@@ -849,6 +956,9 @@ async function handleLogout(): Promise<void> {
                 :title="conv.title"
                 @click="switchConversation(conv)"
               >
+                <svg class="conv-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
                 <input
                   v-if="editingId === conv.id"
                   ref="renameInputEl"
@@ -862,8 +972,12 @@ async function handleLogout(): Promise<void> {
                 <template v-else>
                   <span class="conv-title">{{ conv.title }}</span>
                   <span v-if="conv.id" class="conv-actions">
-                    <button class="conv-action" title="重命名" @click.stop="startRename(conv)">✎</button>
-                    <button class="conv-action" title="删除" @click.stop="requestDelete(conv)">✕</button>
+                    <button class="conv-action" title="重命名" @click.stop="startRename(conv)">
+                      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" /></svg>
+                    </button>
+                    <button class="conv-action" title="删除" @click.stop="requestDelete(conv)">
+                      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /></svg>
+                    </button>
                   </span>
                 </template>
               </div>
@@ -883,31 +997,35 @@ async function handleLogout(): Promise<void> {
               登录
             </button>
             <template v-else>
-              <div v-if="userMenuOpen" class="menu-mask" @click="userMenuOpen = false"></div>
-              <div class="user-entry" @click="userMenuOpen = !userMenuOpen">
-                <img v-if="avatar" class="avatar" :src="avatar" alt="头像" />
-                <span v-else class="avatar avatar-fallback">{{ username.slice(0, 1) }}</span>
-                <span class="username">{{ username }}</span>
-                <span class="user-menu-trigger">···</span>
-              </div>
-              <div v-if="userMenuOpen" class="user-menu">
-                <button class="menu-item" @click="openAdmin">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 21v-7" />
-                    <path d="M4 10V3" />
-                    <path d="M12 21v-9" />
-                    <path d="M12 8V3" />
-                    <path d="M20 21v-5" />
-                    <path d="M20 12V3" />
-                    <line x1="2" y1="14" x2="6" y2="14" />
-                    <line x1="10" y1="8" x2="14" y2="8" />
-                    <line x1="18" y1="16" x2="22" y2="16" />
-                  </svg>
-                  管理后台
-                </button>
-                <button class="menu-item" :disabled="loggingOut" @click="handleLogout">
-                  {{ loggingOut ? '退出中…' : '退出登录' }}
-                </button>
+              <button class="admin-entry" @click="openAdmin">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                </svg>
+                管理系统
+              </button>
+              <div class="user-card">
+                <div class="user-entry">
+                  <img v-if="avatar" class="avatar" :src="avatar" alt="头像" />
+                  <span v-else class="avatar avatar-fallback">{{ username.slice(0, 1) }}</span>
+                  <span class="user-meta">
+                    <span class="username">{{ username }}</span>
+                    <span class="user-sub">管理员</span>
+                  </span>
+                </div>
+                <!-- 悬浮菜单：悬停/聚焦用户卡片时平滑展示 -->
+                <div class="user-pop" role="menu" aria-label="用户菜单">
+                  <button class="menu-item" :disabled="loggingOut" @click="handleLogout">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                      <path d="M16 17l5-5-5-5" />
+                      <line x1="21" y1="12" x2="9" y2="12" />
+                    </svg>
+                    {{ loggingOut ? '退出中…' : '退出登录' }}
+                  </button>
+                </div>
               </div>
             </template>
           </div>
@@ -915,18 +1033,45 @@ async function handleLogout(): Promise<void> {
       </aside>
 
       <!-- 右侧对话区 -->
-      <main class="chat-area" :class="{ 'is-empty': !currentMessages.length }">
-        <button v-if="collapsed" class="expand-btn" title="展开侧栏" @click="collapsed = false">
+      <main ref="chatAreaEl" class="chat-area" :class="{ 'is-empty': !currentMessages.length }">
+        <!-- 侧栏折叠按钮：固定在内容区左上角 -->
+        <button class="collapse-btn" :title="collapsed ? '展开侧栏' : '收起侧栏'" @click="collapsed = !collapsed">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="18" height="16" rx="2.5" />
-            <line x1="9.5" y1="4" x2="9.5" y2="20" />
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
           </svg>
         </button>
-        <div v-if="!currentMessages.length" class="greeting">
-          <h1>灵枢</h1>
-          <p>有什么可以帮你？</p>
+
+        <!-- 当前会话标题：点击就地重命名 -->
+        <div v-if="currentMessages.length && activeConversation" class="conv-title-bar">
+          <input
+            v-if="headerEditing"
+            ref="headerRenameEl"
+            v-model="headerEditingTitle"
+            class="conv-title-input"
+            @keydown.enter.prevent="confirmHeaderRename"
+            @keydown.esc.prevent="cancelHeaderRename"
+            @blur="confirmHeaderRename"
+          />
+          <button v-else class="conv-title-text" title="点击修改标题" @click="startHeaderRename">
+            <span class="conv-title-label">{{ activeConversation.title || '新对话' }}</span>
+            <svg class="conv-title-edit-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+            </svg>
+          </button>
         </div>
 
+        <!-- 欢迎页空状态 -->
+        <div v-if="!currentMessages.length" class="welcome">
+          <div class="welcome-badge">
+            <img :src="logoUrl" alt="灵枢" />
+          </div>
+          <h1 class="welcome-title">你好，我是 <span class="grad-text">灵枢</span></h1>
+          <p class="welcome-sub">基于知识库的智能问答，支持文档检索、答案溯源与深度推理</p>
+        </div>
+
+        <!-- 消息列表 -->
         <div v-else ref="messagesEl" class="messages" @scroll.passive="onMessagesScroll">
           <div
             v-for="(msg, i) in currentMessages"
@@ -935,53 +1080,58 @@ async function handleLogout(): Promise<void> {
             :class="msg.role"
             :data-index="i"
           >
-            <div class="bubble">
-              <!-- 思考过程块（可折叠） -->
-              <div
-                v-if="msg.role === 'assistant' && msg.reasoning"
-                class="reasoning"
-                :class="{ open: msg.reasoningOpen }"
-              >
-                <div class="reasoning-head" @click="msg.reasoningOpen = !msg.reasoningOpen">
-                  <span class="reasoning-label" :class="{ thinking: msg.status === 'streaming' && !msg.content }">
-                    <span class="reasoning-icon">✳</span>
-                    <template v-if="msg.status === 'streaming' && !msg.content">思考中{{ msg.thinkMs != null ? `（${formatThinkTime(msg)} 秒）` : '…' }}</template>
-                    <template v-else>已思考<template v-if="msg.thinkMs != null">（用时 {{ formatThinkTime(msg) }} 秒）</template></template>
-                  </span>
-                  <span class="reasoning-arrow">▾</span>
+            <img v-if="msg.role === 'assistant'" class="ai-avatar" :src="logoUrl" alt="" />
+            <div class="msg-main">
+              <div class="bubble">
+                <!-- 思考过程块（可折叠） -->
+                <div
+                  v-if="msg.role === 'assistant' && msg.reasoning"
+                  class="reasoning"
+                  :class="{ open: msg.reasoningOpen }"
+                >
+                  <div class="reasoning-head" @click="msg.reasoningOpen = !msg.reasoningOpen">
+                    <span class="reasoning-label" :class="{ thinking: msg.status === 'streaming' && !msg.content }">
+                      <svg class="reasoning-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3l1.9 5.1a2 2 0 0 0 1.2 1.2L20 11l-4.9 1.9a2 2 0 0 0-1.2 1.2L12 19l-1.9-4.9a2 2 0 0 0-1.2-1.2L4 11l4.9-1.7a2 2 0 0 0 1.2-1.2L12 3z" />
+                      </svg>
+                      <template v-if="msg.status === 'streaming' && !msg.content">正在深度思考{{ msg.thinkMs != null ? `（${formatThinkTime(msg)} 秒）` : '...' }}</template>
+                      <template v-else>已深度思考<template v-if="msg.thinkMs != null">（用时 {{ formatThinkTime(msg) }} 秒）</template></template>
+                    </span>
+                    <span class="reasoning-arrow">▾</span>
+                  </div>
+                  <div v-show="msg.reasoningOpen" class="reasoning-body" :class="{ streaming: msg.status === 'streaming' && !msg.content }">{{ msg.reasoning.slice(0, msg.renderedReasoningLen) }}</div>
                 </div>
-                <div v-show="msg.reasoningOpen" class="reasoning-body" :class="{ streaming: msg.status === 'streaming' && !msg.content }">{{ msg.reasoning.slice(0, msg.renderedReasoningLen) }}</div>
+                <!-- 正文（打字机逐字渲染）：用户消息纯文本气泡，AI 消息 Markdown 白卡排版 -->
+                <div class="msg-content">
+                  <template v-if="msg.role === 'user'">{{ msg.content }}</template>
+                  <template v-else-if="msg.content"><div class="markdown-body" :class="{ streaming: msg.status === 'streaming' }" v-html="renderMarkdown(msg.content.slice(0, msg.renderedLen))"></div></template>
+                  <template v-else-if="msg.status === 'streaming' && !msg.reasoning"><span class="thinking-dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span></template>
+                </div>
               </div>
-              <!-- 正文（打字机逐字渲染）：用户消息纯文本气泡，AI 消息 Markdown 无框排版 -->
-              <div class="msg-content">
-                <template v-if="msg.role === 'user'">{{ msg.content }}</template>
-                <template v-else-if="msg.content"><div class="markdown-body" :class="{ streaming: msg.status === 'streaming' }" v-html="renderMarkdown(msg.content.slice(0, msg.renderedLen))"></div></template>
-                <template v-else-if="msg.status === 'streaming' && !msg.reasoning"><span class="thinking-dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span></template>
-              </div>
-            </div>
 
-            <!-- 消息操作区：复制 / 点赞点踩 / token 用量（流式输出中隐藏） -->
-            <div v-if="msg.role === 'user' || msg.status !== 'streaming'" class="msg-actions">
-              <button class="msg-action-btn" :title="copiedIndex === i ? '已复制' : '复制'" @click="copyMessage(msg, i)">
-                <svg v-if="copiedIndex === i" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
-                <svg v-else viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
-              </button>
-              <template v-if="msg.role === 'assistant'">
-                <button class="msg-action-btn" :class="{ active: msg.feedback === 'up' }" title="点赞" @click="toggleFeedback(msg, 'up', $event)" @animationend="onFeedbackAnimationEnd">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" /></svg>
+              <!-- 消息操作区：复制 / 点赞点踩 / token 用量（流式输出中隐藏） -->
+              <div v-if="msg.role === 'user' || msg.status !== 'streaming'" class="msg-actions">
+                <button class="msg-action-btn" :title="copiedIndex === i ? '已复制' : '复制'" @click="copyMessage(msg, i)">
+                  <svg v-if="copiedIndex === i" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
+                  <svg v-else viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
                 </button>
-                <button class="msg-action-btn" :class="{ active: msg.feedback === 'down' }" title="点踩" @click="toggleFeedback(msg, 'down', $event)" @animationend="onFeedbackAnimationEnd">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2h-11.28a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zM17 2h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3" /></svg>
-                </button>
-                <span v-if="msg.usage" class="token-wrap">
-                  <button class="msg-action-btn" title="token 用量" @click="tokenOpenIndex = tokenOpenIndex === i ? null : i">
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" /><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" /></svg>
+                <template v-if="msg.role === 'assistant'">
+                  <button class="msg-action-btn" :class="{ active: msg.feedback === 'up' }" title="点赞" @click="toggleFeedback(msg, 'up', $event)" @animationend="onFeedbackAnimationEnd">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" /></svg>
                   </button>
-                  <span v-if="tokenOpenIndex === i" class="token-tip">
-                    Prompt {{ msg.usage.promptTokens ?? '-' }} · 输出 {{ msg.usage.completionTokens ?? '-' }} · 总计 {{ msg.usage.totalTokens }} tokens
+                  <button class="msg-action-btn" :class="{ active: msg.feedback === 'down' }" title="点踩" @click="toggleFeedback(msg, 'down', $event)" @animationend="onFeedbackAnimationEnd">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2h-11.28a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zM17 2h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3" /></svg>
+                  </button>
+                  <span v-if="msg.usage" class="token-wrap">
+                    <button class="msg-action-btn" title="token 用量" @click="tokenOpenIndex = tokenOpenIndex === i ? null : i">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" /><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" /></svg>
+                    </button>
+                    <span v-if="tokenOpenIndex === i" class="token-tip">
+                      Prompt {{ msg.usage.promptTokens ?? '-' }} · 输出 {{ msg.usage.completionTokens ?? '-' }} · 总计 {{ msg.usage.totalTokens }} tokens
+                    </span>
                   </span>
-                </span>
-              </template>
+                </template>
+              </div>
             </div>
           </div>
         </div>
@@ -1012,19 +1162,56 @@ async function handleLogout(): Promise<void> {
         <!-- 输入框：空态居中，对话时固定底部 -->
         <div class="composer">
           <textarea
+            ref="composerInputEl"
             v-model="input"
             class="composer-input"
-            rows="2"
-            placeholder="输入消息，Enter 发送，Shift + Enter 换行"
+            rows="1"
+            placeholder="输入你的问题，Enter 发送，Shift + Enter 换行..."
             @keydown="onKeydown"
           ></textarea>
           <div class="composer-bar">
-            <button class="think-toggle" :class="{ on: deepThink }" :disabled="streaming" @click="toggleDeepThink">
-              <span class="think-dot"></span>深度思考
-            </button>
-            <button v-if="!streaming" class="send-btn" :disabled="!input.trim()" @click="sendMessage">发送</button>
-            <button v-else class="stop-btn" @click="handleStop">停止</button>
+            <div class="composer-tools">
+              <button class="tool-capsule" :class="{ on: deepThink }" :disabled="streaming" @click="toggleDeepThink">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3l1.9 5.1a2 2 0 0 0 1.2 1.2L20 11l-4.9 1.9a2 2 0 0 0-1.2 1.2L12 19l-1.9-4.9a2 2 0 0 0-1.2-1.2L4 11l4.9-1.7a2 2 0 0 0 1.2-1.2L12 3z" />
+                </svg>
+                深度思考
+                <span class="capsule-dot"></span>
+              </button>
+            </div>
+            <div class="composer-send">
+              <span v-if="!streaming" class="send-hint">Enter 发送</span>
+              <button v-if="!streaming" class="send-btn" :disabled="!input.trim()" @click="sendMessage">
+                发送
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="19" x2="12" y2="5" />
+                  <path d="M5 12l7-7 7 7" />
+                </svg>
+              </button>
+              <button v-else class="stop-btn" @click="handleStop">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+                  <rect x="6" y="6" width="12" height="12" rx="2" />
+                </svg>
+                停止
+              </button>
+            </div>
           </div>
+        </div>
+
+        <!-- 快捷场景卡片（仅欢迎页展示） -->
+        <div v-if="!currentMessages.length" class="scene-grid">
+          <button v-for="(s, idx) in scenarios" :key="s.title" class="scene-card" :class="`scene-${idx}`" @click="applyScenario(s.prompt)">
+            <span class="scene-icon">
+              <svg v-if="idx === 0" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
+              <svg v-else-if="idx === 1" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /><line x1="9" y1="13" x2="15" y2="13" /><line x1="9" y1="17" x2="13" y2="17" /></svg>
+              <svg v-else-if="idx === 2" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><line x1="12" y1="4" x2="12" y2="20" /><line x1="6" y1="9" x2="9" y2="9" /><line x1="6" y1="13" x2="9" y2="13" /><line x1="15" y1="9" x2="18" y2="9" /><line x1="15" y1="13" x2="18" y2="13" /></svg>
+              <svg v-else viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z" /><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z" /></svg>
+            </span>
+            <span class="scene-text">
+              <span class="scene-title">{{ s.title }}</span>
+              <span class="scene-desc">{{ s.desc }}</span>
+            </span>
+          </button>
         </div>
       </main>
     </div>
@@ -1049,7 +1236,8 @@ async function handleLogout(): Promise<void> {
 .home {
   display: flex;
   height: 100vh;
-  background: #f7f8fa;
+  background: #f8f9fc;
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 .home-body {
@@ -1062,12 +1250,14 @@ async function handleLogout(): Promise<void> {
 /* ==================== 侧栏 ==================== */
 
 .sidebar {
-  width: 240px;
+  width: 268px;
   flex-shrink: 0;
   overflow: hidden;
-  background: #fff;
-  border-right: 1px solid #e5e7eb;
-  transition: width 0.2s ease;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-right: 1px solid rgba(226, 232, 240, 0.7);
+  transition: width 0.25s ease;
 }
 
 .sidebar.collapsed {
@@ -1076,11 +1266,11 @@ async function handleLogout(): Promise<void> {
 }
 
 .sidebar-inner {
-  width: 240px;
+  width: 268px;
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 12px;
+  padding: 14px 12px 12px;
   box-sizing: border-box;
 }
 
@@ -1088,46 +1278,48 @@ async function handleLogout(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+  padding: 0 2px;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 18px;
-  font-weight: 600;
-  color: #1f2329;
-}
-
-.brand-logo {
-  width: 24px;
-  height: 24px;
-  flex: none;
-}
-
-.icon-btn {
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  gap: 9px;
   padding: 0;
   border: none;
-  border-radius: 8px;
   background: transparent;
-  color: #4e5969;
   cursor: pointer;
-  transition: background 0.2s;
 }
 
-.icon-btn:hover {
-  background: #eceef2;
+.brand-logo-img {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 9px;
+  box-shadow: 0 4px 10px rgba(99, 102, 241, 0.28);
+}
+
+.brand-name {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: 0.5px;
+}
+
+.brand-badge {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: #6366f1;
+  background: #eef2ff;
+  border-radius: 999px;
+  padding: 3px 6px;
 }
 
 .avatar {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   object-fit: cover;
 }
@@ -1136,111 +1328,143 @@ async function handleLogout(): Promise<void> {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #4d6bfe;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
   color: #fff;
   font-size: 14px;
 }
 
-.username {
+.user-meta {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.username {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #1f2329;
-  font-size: 14px;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.user-menu-trigger {
-  flex-shrink: 0;
-  padding: 2px 6px;
-  border-radius: 6px;
-  color: #86909c;
-  font-size: 14px;
-  letter-spacing: 1px;
-  transition: background 0.2s, color 0.2s;
+.user-sub {
+  font-size: 12px;
+  color: #94a3b8;
 }
 
-.user-entry:hover .user-menu-trigger {
-  background: #e5e6eb;
-  color: #1f2329;
+/* 悬浮用户菜单：与管理后台用户弹层同款，悬停/聚焦时平滑展示 */
+.user-card {
+  position: relative;
 }
 
-.user-menu {
+.user-pop {
   position: absolute;
   left: 0;
-  bottom: calc(100% + 6px);
-  min-width: 120px;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 40;
   padding: 6px;
   background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-  z-index: 20;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 12px;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.07), 0 16px 34px rgba(99, 102, 241, 0.1);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s;
+}
+
+.user-card:hover .user-pop,
+.user-card:focus-within .user-pop {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 .menu-item {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
   width: 100%;
   padding: 8px 10px;
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: #1f2329;
+  color: #334155;
   font-size: 13px;
+  font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .menu-item svg {
   flex: none;
-  color: #6b7484;
+  color: #64748b;
 }
 
 .menu-item:hover:not(:disabled) {
-  background: #f2f3f5;
+  background: #eef2ff;
+  color: #4f46e5;
 }
 
 .menu-item:disabled {
-  color: #86909c;
+  color: #94a3b8;
   cursor: not-allowed;
-}
-
-.menu-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
 }
 
 .new-chat-btn {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
-  padding: 11px;
-  border: 1px solid #e0e3e9;
-  border-radius: 24px;
-  background: #fff;
-  color: #1f2329;
+  padding: 10px 12px;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
   font-size: 14px;
+  font-weight: 500;
+  font-family: inherit;
   cursor: pointer;
   flex-shrink: 0;
-  transition: border-color 0.2s, color 0.2s, box-shadow 0.2s;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.new-chat-text {
+  flex: 1;
+  text-align: left;
+}
+
+.kbd {
+  font-size: 11px;
+  line-height: 1;
+  color: #94a3b8;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 3px 6px;
+  transition: background 0.2s, color 0.2s;
 }
 
 .new-chat-btn:hover:not(:disabled) {
-  border-color: #4d6bfe;
-  color: #4d6bfe;
-  box-shadow: 0 1px 6px rgba(77, 107, 254, 0.15);
+  background: #eef2ff;
+  border-color: #c7d2fe;
+  color: #4f46e5;
+}
+
+.new-chat-btn:hover:not(:disabled) .kbd {
+  background: #fff;
+  color: #6366f1;
 }
 
 .group-label {
-  padding: 16px 4px 4px;
+  padding: 16px 6px 6px;
   font-size: 12px;
-  color: #86909c;
+  color: #94a3b8;
 }
 
 .new-chat-btn:disabled {
@@ -1261,6 +1485,11 @@ async function handleLogout(): Promise<void> {
   position: relative;
   flex-shrink: 0;
   margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(226, 232, 240, 0.8);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 /* 未登录时的登录入口：样式与"开启新对话"按钮保持一致 */
@@ -1272,52 +1501,94 @@ async function handleLogout(): Promise<void> {
   width: 100%;
   padding: 10px;
   box-sizing: border-box;
-  border: 1px solid #e0e3e9;
-  border-radius: 10px;
-  background: #fff;
-  color: #1f2329;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
   font-size: 14px;
+  font-family: inherit;
   cursor: pointer;
-  transition: border-color 0.2s, color 0.2s, box-shadow 0.2s;
+  transition: background 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s;
 }
 
 .login-entry:hover {
-  border-color: #4d6bfe;
-  color: #4d6bfe;
-  box-shadow: 0 1px 6px rgba(77, 107, 254, 0.15);
+  background: #eef2ff;
+  border-color: #c7d2fe;
+  color: #4f46e5;
+}
+
+/* 管理系统入口：与管理后台「返回对话」按钮同款同高 */
+.admin-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #64748b;
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.admin-entry:hover {
+  background: #f1f4f9;
+  color: #0f172a;
 }
 
 .user-entry {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 6px 12px;
   border-radius: 10px;
   cursor: pointer;
   transition: background 0.2s;
 }
 
 .user-entry:hover {
-  background: #f2f3f5;
+  background: #f1f4f9;
 }
 
 .conv-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 10px 12px;
-  border-radius: 8px;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
   cursor: pointer;
   transition: background 0.2s;
 }
 
+.conv-icon {
+  flex: none;
+  color: #94a3b8;
+  transition: color 0.2s;
+}
+
 .conv-item:hover {
-  background: #f2f3f5;
+  background: #f1f5f9;
 }
 
 .conv-item.active {
-  background: #e8eefe;
+  background: #eef2ff;
+}
+
+.conv-item.active .conv-title {
+  color: #4f46e5;
+  font-weight: 500;
+}
+
+.conv-item.active .conv-icon {
+  color: #6366f1;
 }
 
 .conv-item.disabled {
@@ -1327,12 +1598,13 @@ async function handleLogout(): Promise<void> {
 
 .conv-title {
   display: block;
-  font-size: 14px;
-  color: #1f2329;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: #334155;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  min-width: 0;
 }
 
 /* 悬浮才显示的会话操作按钮 */
@@ -1349,8 +1621,8 @@ async function handleLogout(): Promise<void> {
 }
 
 .conv-action {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1358,26 +1630,25 @@ async function handleLogout(): Promise<void> {
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: #86909c;
-  font-size: 12px;
-  line-height: 1;
+  color: #94a3b8;
   cursor: pointer;
+  transition: background 0.2s, color 0.2s;
 }
 
 .conv-action:hover {
-  background: #e5e6eb;
-  color: #1f2329;
+  background: #e2e8f0;
+  color: #0f172a;
 }
 
 .conv-rename-input {
   flex: 1;
   min-width: 0;
   padding: 4px 6px;
-  border: 1px solid #4d6bfe;
+  border: 1px solid #6366f1;
   border-radius: 6px;
   outline: none;
   font-size: 13px;
-  color: #1f2329;
+  color: #0f172a;
   font-family: inherit;
   background: #fff;
 }
@@ -1385,7 +1656,7 @@ async function handleLogout(): Promise<void> {
 .conv-empty {
   padding: 16px 12px;
   font-size: 13px;
-  color: #86909c;
+  color: #94a3b8;
   text-align: center;
 }
 
@@ -1393,6 +1664,9 @@ async function handleLogout(): Promise<void> {
 
 .chat-area {
   position: relative;
+  isolation: isolate;
+  /* 裁剪环境光晕伪元素的负偏移溢出，避免撑出右侧/底部空白滚动区域 */
+  overflow: hidden;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -1400,10 +1674,37 @@ async function handleLogout(): Promise<void> {
   min-height: 0;
 }
 
-/* 侧栏收起后，对话区左上角的展开按钮 */
-.expand-btn {
+/* 环境光晕：顶部偏左靛蓝径向渐变 + 右下角极淡青蓝光晕 */
+.chat-area::before {
+  content: '';
   position: absolute;
-  top: 14px;
+  top: -140px;
+  left: -60px;
+  width: 560px;
+  height: 480px;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.13), transparent 65%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.chat-area::after {
+  content: '';
+  position: absolute;
+  right: -140px;
+  bottom: -160px;
+  width: 520px;
+  height: 460px;
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.07), transparent 65%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* ==================== 侧栏折叠按钮 ==================== */
+
+/* 固定在内容区左上角的侧栏折叠开关 */
+.collapse-btn {
+  position: absolute;
+  top: 12px;
   left: 14px;
   width: 32px;
   height: 32px;
@@ -1414,14 +1715,83 @@ async function handleLogout(): Promise<void> {
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: #4e5969;
+  color: #64748b;
   cursor: pointer;
   z-index: 5;
+  transition: background 0.2s, color 0.2s;
+}
+
+.collapse-btn:hover {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+/* ==================== 会话标题条 ==================== */
+
+/* 内容区左上角：折叠按钮右侧展示当前会话标题，点击就地重命名 */
+.conv-title-bar {
+  position: absolute;
+  top: 12px;
+  left: 54px;
+  z-index: 5;
+  max-width: min(420px, calc(100% - 90px));
+}
+
+.conv-title-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
   transition: background 0.2s;
 }
 
-.expand-btn:hover {
-  background: #eceef2;
+.conv-title-text:hover {
+  background: #f1f5f9;
+}
+
+.conv-title-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.conv-title-edit-icon {
+  flex: none;
+  color: #94a3b8;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.conv-title-text:hover .conv-title-edit-icon {
+  opacity: 1;
+}
+
+.conv-title-input {
+  width: 320px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #6366f1;
+  border-radius: 8px;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  font-family: inherit;
+  background: #fff;
 }
 
 /* ==================== 用户消息导航指示器 ==================== */
@@ -1448,9 +1818,11 @@ async function handleLogout(): Promise<void> {
 
 /* 悬浮展开为消息标题面板 */
 .msg-nav.expanded {
-  background: #fff;
-  border-color: #e5e7eb;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(226, 232, 240, 0.9);
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12);
 }
 
 .nav-item {
@@ -1485,7 +1857,7 @@ async function handleLogout(): Promise<void> {
 }
 
 .nav-item.active .nav-text {
-  color: #4d6bfe;
+  color: #6366f1;
 }
 
 .nav-line {
@@ -1502,7 +1874,7 @@ async function handleLogout(): Promise<void> {
 }
 
 .nav-item.active .nav-line {
-  background: #4d6bfe;
+  background: #6366f1;
 }
 
 .msg-nav.expanded .nav-line {
@@ -1525,40 +1897,131 @@ async function handleLogout(): Promise<void> {
   align-items: center;
 }
 
-.greeting {
+/* ==================== 欢迎页空状态 ==================== */
+
+.welcome {
+  position: relative;
+  z-index: 1;
+  max-width: 760px;
   text-align: center;
-  color: #6b7280;
-  margin-bottom: 24px;
+  padding: 0 24px;
+  margin-bottom: 26px;
 }
 
-.greeting h1 {
-  font-size: 28px;
-  color: #1f2329;
-  margin-bottom: 8px;
+.welcome-badge {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 20px;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 14px 34px rgba(99, 102, 241, 0.35);
+}
+
+.welcome-badge img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.welcome-title {
+  font-size: 32px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: 0.5px;
+}
+
+.grad-text {
+  background: linear-gradient(120deg, #6366f1, #8b5cf6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.welcome-sub {
+  margin-top: 10px;
+  font-size: 15px;
+  color: #64748b;
 }
 
 .messages {
+  position: relative;
+  z-index: 1;
   flex: 1;
   overflow-y: auto;
   /* 关闭浏览器滚动锚定：流式贴底滚动由逐帧 scrollTop 接管，
      避免锚定调整与程序化滚动相互抵消导致跟随中断 */
   overflow-anchor: none;
-  padding: 24px 0;
+  padding: 28px 0 12px;
+}
+
+/* 自定义细滚动条（5px 圆角） */
+.messages::-webkit-scrollbar,
+.conv-list::-webkit-scrollbar,
+.reasoning-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.messages::-webkit-scrollbar-thumb,
+.conv-list::-webkit-scrollbar-thumb,
+.reasoning-body::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.messages::-webkit-scrollbar-thumb:hover,
+.conv-list::-webkit-scrollbar-thumb:hover,
+.reasoning-body::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.messages {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.conv-list {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
 }
 
 .msg-row {
   display: flex;
-  flex-direction: column;
-  max-width: 720px;
+  max-width: 780px;
   margin: 0 auto;
-  padding: 8px 24px;
+  padding: 10px 24px;
+  gap: 10px;
 }
 
 .msg-row.user {
-  align-items: flex-end;
+  justify-content: flex-end;
 }
 
 .msg-row.assistant {
+  justify-content: flex-start;
+}
+
+/* AI 消息小头像：直接展示项目 logo，无边框底衬 */
+.ai-avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  margin-top: 2px;
+  border-radius: 8px;
+}
+
+.msg-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: calc(100% - 42px);
+}
+
+.msg-row.user .msg-main {
+  align-items: flex-end;
+  max-width: 100%;
+}
+
+.msg-row.assistant .msg-main {
   align-items: flex-start;
 }
 
@@ -1581,23 +2044,23 @@ async function handleLogout(): Promise<void> {
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: #86909c;
+  color: #94a3b8;
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
 }
 
 .msg-action-btn:hover {
-  background: #f2f3f5;
-  color: #4e5969;
+  background: #f1f5f9;
+  color: #475569;
 }
 
 .msg-action-btn.active {
-  color: #4d6bfe;
+  color: #6366f1;
 }
 
 .msg-action-btn.active:hover {
-  color: #4d6bfe;
-  background: #f0f4ff;
+  color: #6366f1;
+  background: #eef2ff;
 }
 
 /* 点赞/点踩点击动效：按下缩小再回弹，250ms，仅 transform 动画不触发重排；
@@ -1642,27 +2105,29 @@ async function handleLogout(): Promise<void> {
 }
 
 .bubble {
-  max-width: 720px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  font-size: 16px;
+  max-width: 100%;
+  font-size: 15px;
   line-height: 1.7;
   word-break: break-word;
 }
 
-/* 用户消息为纯文本，保留换行；AI 消息是 Markdown HTML，
-   块级标签间的换行符必须按正常空白折叠，否则会产生多余空行 */
+/* 用户消息：靛蓝→紫渐变气泡，右上角小圆角 */
 .msg-row.user .bubble {
-  background: #4d6bfe;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
   color: #fff;
   white-space: pre-wrap;
+  padding: 10px 16px;
+  border-radius: 18px;
+  border-top-right-radius: 6px;
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.28);
 }
 
-/* AI 消息无框展示：与用户气泡形成区分 */
+/* AI 消息无框展示：与用户渐变气泡形成区分 */
 .msg-row.assistant .bubble {
   background: transparent;
   border: none;
-  padding: 6px 0;
+  padding: 4px 0;
+  box-shadow: none;
 }
 
 /* ==================== AI 消息 Markdown 排版 ==================== */
@@ -1747,10 +2212,10 @@ async function handleLogout(): Promise<void> {
 .markdown-body :deep(blockquote) {
   margin: 6px 0;
   padding: 4px 12px;
-  border-left: 3px solid #e5e7eb;
-  background: #f9fafb;
+  border-left: 3px solid #e0e7ff;
+  background: #f8fafc;
   border-radius: 0 6px 6px 0;
-  color: #6b7280;
+  color: #64748b;
 }
 
 .markdown-body :deep(blockquote p) {
@@ -1758,7 +2223,7 @@ async function handleLogout(): Promise<void> {
 }
 
 .markdown-body :deep(a) {
-  color: #4d6bfe;
+  color: #6366f1;
   text-decoration: none;
 }
 
@@ -1773,7 +2238,7 @@ async function handleLogout(): Promise<void> {
 /* 行内代码 */
 .markdown-body :deep(code) {
   font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
-  background: #f2f3f5;
+  background: #f1f5f9;
   padding: 2px 5px;
   border-radius: 4px;
   font-size: 14px;
@@ -1783,8 +2248,9 @@ async function handleLogout(): Promise<void> {
 .markdown-body :deep(pre.hljs) {
   margin: 10px 0;
   padding: 12px 14px;
-  background: #f6f8fa;
-  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #eef2f7;
+  border-radius: 10px;
   overflow-x: auto;
 }
 
@@ -1838,7 +2304,7 @@ async function handleLogout(): Promise<void> {
   align-items: center;
   gap: 4px;
   font-size: 13px;
-  color: #8a8f99;
+  color: #94a3b8;
   cursor: pointer;
   user-select: none;
   padding: 2px 0;
@@ -1855,8 +2321,29 @@ async function handleLogout(): Promise<void> {
 }
 
 .reasoning-icon {
-  color: #4d6bfe;
-  font-size: 13px;
+  flex: none;
+  color: #6366f1;
+  display: inline-block;
+}
+
+/* 思考内容流式输出期间：星星闪烁特效（缩放 + 旋转 + 透明度呼吸） */
+.reasoning-label.thinking .reasoning-icon {
+  transform-origin: center;
+  animation: star-twinkle 1.4s ease-in-out infinite;
+}
+
+@keyframes star-twinkle {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+    filter: drop-shadow(0 0 2px rgba(99, 102, 241, 0.3));
+  }
+  50% {
+    transform: scale(0.72) rotate(-18deg);
+    opacity: 0.4;
+    filter: drop-shadow(0 0 4px rgba(99, 102, 241, 0.65));
+  }
 }
 
 @keyframes think-pulse {
@@ -1881,11 +2368,11 @@ async function handleLogout(): Promise<void> {
 .reasoning-body {
   margin-top: 4px;
   margin-left: 5px;
-  border-left: 2px solid #e5e7eb;
+  border-left: 2px solid #e0e7ff;
   padding: 2px 0 2px 12px;
   font-size: 13px;
   line-height: 1.8;
-  color: #6b7280;
+  color: #64748b;
   white-space: pre-wrap;
   max-height: 300px;
   overflow-y: auto;
@@ -1941,105 +2428,254 @@ async function handleLogout(): Promise<void> {
 /* ==================== 输入框 ==================== */
 
 .composer {
-  width: min(720px, calc(100% - 48px));
-  margin: 0 auto 20px;
-  background: #fff;
-  border: 1px solid #dcdfe6;
-  border-radius: 14px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
-  padding: 12px;
+  position: relative;
+  z-index: 1;
+  width: min(780px, calc(100% - 48px));
+  margin: 0 auto 22px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 24px;
+  box-shadow: 0 10px 34px rgba(15, 23, 42, 0.06);
+  padding: 14px 16px 12px;
   flex-shrink: 0;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+/* 聚焦时外发光 + 靛蓝半透明描边 */
+.composer:focus-within {
+  border-color: rgba(99, 102, 241, 0.45);
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1), 0 14px 40px rgba(99, 102, 241, 0.12);
 }
 
 .chat-area.is-empty .composer {
+  width: min(760px, calc(100% - 48px));
   margin-bottom: 0;
 }
 
 .composer-input {
   width: 100%;
+  /* 默认约两行高，输入超过后由 autoResizeComposer 自适应增高（封顶 160px） */
+  min-height: 52px;
+  max-height: 160px;
   border: none;
   outline: none;
   resize: none;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.6;
-  color: #1f2329;
+  color: #0f172a;
   font-family: inherit;
+  background: transparent;
+}
+
+.composer-input::placeholder {
+  color: #94a3b8;
 }
 
 .composer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 8px;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(226, 232, 240, 0.8);
 }
 
-.think-toggle {
+.composer-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 功能胶囊：深度思考 / 联网 */
+.tool-capsule {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border: 1px solid #dcdfe6;
-  border-radius: 16px;
-  background: #fff;
-  color: #4e5969;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.think-toggle:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.think-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #c9cdd4;
-  transition: background 0.2s;
-}
-
-.think-toggle.on {
-  border-color: #4d6bfe;
-  color: #4d6bfe;
-  background: #f0f4ff;
-}
-
-.think-toggle.on .think-dot {
-  background: #4d6bfe;
-}
-
-.send-btn,
-.stop-btn {
-  padding: 7px 20px;
   border: none;
-  border-radius: 8px;
-  color: #fff;
-  font-size: 14px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 13px;
+  font-family: inherit;
   cursor: pointer;
-  transition: opacity 0.2s;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
-.send-btn {
-  background: #4d6bfe;
+.tool-capsule:hover:not(:disabled) {
+  background: #e8edf5;
 }
 
-.send-btn:disabled {
-  opacity: 0.4;
+.tool-capsule.on {
+  background: #eef2ff;
+  color: #4f46e5;
+}
+
+.tool-capsule:disabled {
+  opacity: 0.55;
   cursor: not-allowed;
+}
+
+.capsule-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  transition: background 0.2s, box-shadow 0.2s;
+}
+
+.tool-capsule.on .capsule-dot {
+  background: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+}
+
+.composer-send {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.send-hint {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+/* 渐变发送按钮 */
+.send-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  transition: box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
 }
 
 .send-btn:hover:not(:disabled) {
-  opacity: 0.9;
+  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.42);
+  transform: translateY(-1px);
 }
 
+.send-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.send-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 流式输出中的停止按钮 */
 .stop-btn {
-  background: #f53f3f;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #dc2626;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease;
 }
 
 .stop-btn:hover {
-  opacity: 0.9;
+  background: #fecaca;
+}
+
+/* ==================== 快捷场景卡片 ==================== */
+
+.scene-grid {
+  position: relative;
+  z-index: 1;
+  width: min(760px, calc(100% - 48px));
+  margin: 20px auto 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.scene-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  text-align: left;
+  padding: 16px;
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.scene-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(99, 102, 241, 0.35);
+  box-shadow: 0 10px 24px rgba(99, 102, 241, 0.12);
+}
+
+.scene-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+}
+
+.scene-0 .scene-icon {
+  background: #eef2ff;
+  color: #6366f1;
+}
+
+.scene-1 .scene-icon {
+  background: #f5f3ff;
+  color: #8b5cf6;
+}
+
+.scene-2 .scene-icon {
+  background: #f0f9ff;
+  color: #0ea5e9;
+}
+
+.scene-3 .scene-icon {
+  background: #fffbeb;
+  color: #f59e0b;
+}
+
+.scene-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.scene-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.scene-desc {
+  font-size: 12px;
+  color: #94a3b8;
 }
 
 /* ==================== 删除确认弹窗 ==================== */
@@ -2064,8 +2700,8 @@ async function handleLogout(): Promise<void> {
   box-sizing: border-box;
   padding: 20px;
   background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.16);
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(15, 23, 42, 0.16);
 }
 
 .dialog-title {
@@ -2107,7 +2743,7 @@ async function handleLogout(): Promise<void> {
 }
 
 .dialog-btn.confirm {
-  background: #f53f3f;
+  background: #ef4444;
   color: #fff;
 }
 

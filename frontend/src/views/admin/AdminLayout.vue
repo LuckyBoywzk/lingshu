@@ -122,12 +122,23 @@ function isActive(item: MenuItem): boolean {
   return item.path === '/admin' ? route.path === '/admin' : route.path.startsWith(item.path)
 }
 
-/** 面包屑层级：「控制台」为根层级（不与同级菜单混淆），末级为当前页不可点 */
+/**
+ * 面包屑层级：随路由实时推导（computed 依赖 route，跳转即刷新）。
+ * 结构：控制台（根）→ 一级菜单 → 当前页（路由 meta.title）。
+ * 末级为当前页不可点，其余层级均可点击跳转。
+ */
 const breadcrumbs = computed(() => {
   const items: { label: string; path: string }[] = [{ label: '控制台', path: '/admin' }]
-  if (route.path !== '/admin') {
-    const current = menu.find((m) => m.path !== '/admin' && route.path.startsWith(m.path))
-    if (current) items.push({ label: current.title, path: current.path })
+  if (route.path === '/admin') return items
+
+  // 一级菜单层级
+  const current = menu.find((m) => m.path !== '/admin' && route.path.startsWith(m.path))
+  if (current) items.push({ label: current.title, path: current.path })
+
+  // 当前页层级：路由 meta.title 与一级菜单同名时不重复追加
+  const pageTitle = typeof route.meta?.title === 'string' ? route.meta.title : ''
+  if (pageTitle && pageTitle !== current?.title) {
+    items.push({ label: pageTitle, path: route.path })
   }
   return items
 })
@@ -342,7 +353,9 @@ async function handleLogout(): Promise<void> {
         <div class="adm-content">
           <router-view v-slot="{ Component }">
             <Transition name="adm-fade" mode="out-in">
-              <component :is="Component" />
+              <!-- 按路由路径 key：占位页（概览/用户列表等）复用同一组件，
+                   不加 key 时同组件路由切换会被原地复用导致入场动画不触发 -->
+              <component :is="Component" :key="route.path" />
             </Transition>
           </router-view>
         </div>

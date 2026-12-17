@@ -7,6 +7,7 @@
  * 行内操作：文档管理 / 重命名（PUT）/ 删除（DELETE）。
  */
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import AdminPageHead from './AdminPageHead.vue'
 import CommonPagination from '@/components/CommonPagination.vue'
 import CommonSelect from '@/components/CommonSelect.vue'
@@ -34,7 +35,7 @@ const kbList = ref<KbItem[]>([])
 /** 首屏加载状态 */
 const loading = ref(false)
 
-/** 服务端分页总条数：统计胶囊与分页栏共用同一数据源，避免口径不一致 */
+/** 服务端分页总条数：底部分页栏展示与搜索结果反馈共用 */
 const serverTotal = ref(0)
 
 /** 后端 KnowledgeVO → 列表项：字段一一映射 */
@@ -148,6 +149,25 @@ function cancelPendingKeywordSearch(): void {
 
 /** 操作反馈统一走全局浮动提示（utils/toast） */
 
+const router = useRouter()
+
+/**
+ * 进入知识库文档管理页：SPA 内路由跳转无刷新无卡顿；
+ * id 缺失（异常数据）时以浮动提示说明，不发起无效导航。
+ * 名称经 query 透传，供文档页页头直接展示，避免额外请求。
+ */
+function goDocs(item: KbItem): void {
+  if (!item.id) {
+    showToast('该知识库缺少 ID，无法进入文档管理', 'error')
+    return
+  }
+  void router.push({
+    name: 'admin-kb-docs',
+    params: { id: item.id },
+    query: item.name ? { name: item.name } : undefined,
+  })
+}
+
 /** 新增知识库弹窗显隐 */
 const createOpen = ref(false)
 
@@ -211,9 +231,9 @@ function handleDeleted(): void {
   else void loadKbList()
 }
 
-/** 文档管理：主操作入口（文档列表页规划中） */
+/** 文档管理：主操作入口，进入该知识库的文档管理页 */
 function handleDocs(item: KbItem): void {
-  showToast(`「${item.name}」的文档管理即将上线`)
+  goDocs(item)
 }
 </script>
 
@@ -258,7 +278,6 @@ function handleDocs(item: KbItem): void {
             />
           </div>
           <div class="kb-toolbar-right">
-            <span class="kb-count-chip">共 {{ serverTotal }} 个知识库</span>
             <div class="kb-view-toggle" role="group" aria-label="视图切换">
               <button
                   type="button"
@@ -321,10 +340,17 @@ function handleDocs(item: KbItem): void {
                   </svg>
                 </span>
                 <div class="kb-info-text">
-                  <p class="kb-name">{{ k.name }}</p>
+                  <p class="kb-name-row">
+                    <button
+                        class="kb-name kb-name-link"
+                        type="button"
+                        :title="`进入「${k.name}」文档管理`"
+                        @click="goDocs(k)"
+                    >{{ k.name }}</button>
+                    <span class="kb-status"><i class="kb-status-dot" aria-hidden="true"></i>已就绪</span>
+                  </p>
                   <p class="kb-time">更新于 {{ k.updatedAt }}</p>
                 </div>
-                <span class="kb-status"><i class="kb-status-dot" aria-hidden="true"></i>已就绪</span>
               </div>
 
               <!-- 嵌入模型 & Collection -->
@@ -373,7 +399,12 @@ function handleDocs(item: KbItem): void {
                   </svg>
                 </span>
                 <div class="kb-card-title-wrap">
-                  <p class="kb-name">{{ k.name }}</p>
+                  <button
+                      class="kb-name kb-name-link"
+                      type="button"
+                      :title="`进入「${k.name}」文档管理`"
+                      @click="goDocs(k)"
+                  >{{ k.name }}</button>
                   <span class="kb-status"><i class="kb-status-dot" aria-hidden="true"></i>已就绪</span>
                 </div>
               </header>
@@ -543,20 +574,6 @@ function handleDocs(item: KbItem): void {
   flex: none;
 }
 
-/* 统计胶囊 */
-.kb-count-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--adm-primary-soft, #eef2ff);
-  color: var(--adm-primary-deep, #4f46e5);
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 /* 视图切换按钮组 */
 .kb-view-toggle {
   display: inline-flex;
@@ -682,14 +699,55 @@ function handleDocs(item: KbItem): void {
   min-width: 0;
 }
 
+/* 名称行：名称 + 状态胶囊同行排布 */
+.kb-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.kb-name-row .kb-status {
+  flex: none;
+}
+
 .kb-name {
   margin: 0;
+  min-width: 0;
   font-size: 14px;
   font-weight: 600;
   color: var(--adm-text, #0f172a);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 名称可点击跳转文档管理页：还原按钮默认样式，hover 主色反馈 */
+.kb-name-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.kb-name-link:hover {
+  color: var(--adm-primary-deep, #4f46e5);
+}
+
+.kb-name-link:active {
+  opacity: 0.65;
+}
+
+.kb-name-link:focus-visible {
+  outline: 2px solid var(--adm-primary, #6366f1);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .kb-time {
@@ -863,6 +921,7 @@ function handleDocs(item: KbItem): void {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
 }
 

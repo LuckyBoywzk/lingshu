@@ -11,6 +11,7 @@ import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { login } from '@/api/auth'
 import { ApiError } from '@/api/request'
 import { closeLoginModal, loginModalVisible } from '@/auth/loginModal'
+import logoUrl from '@/assets/logo.svg'
 
 const form = reactive({
   username: '',
@@ -84,7 +85,10 @@ async function handleLogin(): Promise<void> {
             </svg>
           </button>
 
-          <h1 class="brand">灵枢</h1>
+          <div class="brand">
+            <img class="brand-logo" :src="logoUrl" alt="" />
+            <h1 class="brand-name">灵枢</h1>
+          </div>
           <p class="subtitle">登录以开始对话</p>
 
           <form class="login-form" @submit.prevent="handleLogin">
@@ -141,11 +145,13 @@ async function handleLogin(): Promise<void> {
 .login-modal {
   position: relative;
   width: 360px;
-  padding: 48px 40px;
-  background: #fff;
-  border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 12px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+  padding: 44px 40px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 20px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.14), 0 4px 16px rgba(99, 102, 241, 0.08);
 }
 
 .modal-close {
@@ -161,40 +167,55 @@ async function handleLogin(): Promise<void> {
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: #86909c;
+  color: #94a3b8;
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
 }
 
 .modal-close:hover {
-  background: #f2f3f5;
-  color: #1f2329;
+  background: #f1f5f9;
+  color: #0f172a;
 }
 
 .brand {
-  font-size: 28px;
-  font-weight: 600;
-  text-align: center;
-  letter-spacing: 4px;
-  color: var(--color-text, #1f2329);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.brand-logo {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.28);
+}
+
+.brand-name {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #0f172a;
 }
 
 .subtitle {
-  margin: 8px 0 32px;
+  margin: 10px 0 30px;
   text-align: center;
   font-size: 14px;
-  color: var(--color-text-secondary, #86909c);
+  color: #64748b;
 }
 
 .form-item {
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 .form-item label {
   display: block;
   margin-bottom: 6px;
   font-size: 13px;
-  color: var(--color-text, #1f2329);
+  font-weight: 500;
+  color: #334155;
 }
 
 .form-item input {
@@ -202,43 +223,55 @@ async function handleLogin(): Promise<void> {
   height: 42px;
   padding: 0 12px;
   box-sizing: border-box;
-  border: 1px solid #dcdfe6;
-  border-radius: 8px;
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  border-radius: 12px;
   font-size: 14px;
-  color: var(--color-text, #1f2329);
+  font-family: inherit;
+  color: #0f172a;
+  background: rgba(248, 249, 252, 0.8);
   outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
 }
 
 .form-item input:focus {
-  border-color: var(--color-accent, #4d6bfe);
-  box-shadow: 0 0 0 2px rgba(77, 107, 254, 0.12);
+  border-color: rgba(99, 102, 241, 0.55);
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
 }
 
 .form-item input::placeholder {
-  color: #a8abb2;
+  color: #94a3b8;
 }
 
 .error-msg {
   margin: -4px 0 12px;
   font-size: 13px;
-  color: #e5484d;
+  color: #ef4444;
 }
 
+/* 渐变登录按钮：与对话界面发送按钮同款 */
 .submit-btn {
   width: 100%;
   height: 42px;
   border: none;
-  border-radius: 8px;
-  background: var(--color-accent, #4d6bfe);
+  border-radius: 12px;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
   color: #fff;
   font-size: 15px;
+  font-weight: 500;
+  font-family: inherit;
   cursor: pointer;
-  transition: background-color 0.2s;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  transition: box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
 }
 
 .submit-btn:hover:not(:disabled) {
-  background: #3d5bf5;
+  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.42);
+  transform: translateY(-1px);
+}
+
+.submit-btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .submit-btn:disabled {

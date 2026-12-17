@@ -39,10 +39,6 @@ const emit = defineEmits<{
 
 const totalPages = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)))
 
-/** 当前页展示的记录区间：左闭右开换算，无数据时两端均为 0 */
-const rangeStart = computed(() => (props.total === 0 ? 0 : (props.page - 1) * props.pageSize + 1))
-const rangeEnd = computed(() => Math.min(props.page * props.pageSize, props.total))
-
 type PageCell = number | 'ellipsis-left' | 'ellipsis-right'
 
 /** 页码折叠：总页数 ≤7 全展示，否则保留首尾页并压缩中间窗口 */
@@ -110,7 +106,7 @@ function jump(): void {
       <slot />
     </div>
 
-    <span v-if="showTotal" class="pag-total">显示第 {{ rangeStart }} - {{ rangeEnd }} 条，共 {{ total }} 条记录</span>
+    <span v-if="showTotal" class="pag-total">共 {{ total }} 条数据</span>
 
     <div class="pag-right">
       <CommonSelect

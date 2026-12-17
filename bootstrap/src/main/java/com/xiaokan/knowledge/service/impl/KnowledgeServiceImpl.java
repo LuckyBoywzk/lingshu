@@ -141,6 +141,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         }
 
         kbDO.setName(name);
+        kbDO.setUpdateBy(UserContext.get().getUsername());
         knowledgeBaseMapper.updateById(kbDO);
     }
 

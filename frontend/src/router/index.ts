@@ -34,6 +34,12 @@ const router = createRouter({
           meta: { title: '知识库' },
         },
         {
+          path: 'kb/:id/docs',
+          name: 'admin-kb-docs',
+          component: () => import('@/views/admin/AdminKbDocsView.vue'),
+          meta: { title: '文档管理' },
+        },
+        {
           path: 'users',
           name: 'admin-user-list',
           component: () => import('@/views/admin/AdminPlaceholderView.vue'),
