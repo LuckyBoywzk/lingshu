@@ -35,7 +35,7 @@ const focused = ref(false)
 
 /** 聚焦且有关键词与候选时展示联想下拉 */
 const showSuggestions = computed(
-  () => focused.value && props.modelValue.trim().length > 0 && props.suggestions.length > 0,
+    () => focused.value && props.modelValue.trim().length > 0 && props.suggestions.length > 0,
 )
 
 function onInput(event: Event): void {
@@ -67,16 +67,16 @@ function triggerSearch(): void {
         <line x1="21" y1="21" x2="16.65" y2="16.65" />
       </svg>
       <input
-        class="csb-input"
-        type="text"
-        :value="modelValue"
-        :placeholder="placeholder"
-        aria-label="搜索关键词"
-        @input="onInput"
-        @focus="focused = true"
-        @blur="focused = false"
-        @keydown.escape="focused = false"
-        @keydown.enter="triggerSearch"
+          class="csb-input"
+          type="text"
+          :value="modelValue"
+          :placeholder="placeholder"
+          aria-label="搜索关键词"
+          @input="onInput"
+          @focus="focused = true"
+          @blur="focused = false"
+          @keydown.escape="focused = false"
+          @keydown.enter="triggerSearch"
       />
       <button v-if="modelValue" class="csb-clear" type="button" title="清空" aria-label="清空搜索" @mousedown.prevent @click="clearKeyword">
         <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -89,12 +89,12 @@ function triggerSearch(): void {
       <Transition name="csb-drop">
         <ul v-if="showSuggestions" class="csb-suggestions" role="listbox" aria-label="搜索建议">
           <li
-            v-for="s in suggestions"
-            :key="s"
-            class="csb-suggestion"
-            role="option"
-            :aria-selected="s === modelValue"
-            @mousedown.prevent="pickSuggestion(s)"
+              v-for="s in suggestions"
+              :key="s"
+              class="csb-suggestion"
+              role="option"
+              :aria-selected="s === modelValue"
+              @mousedown.prevent="pickSuggestion(s)"
           >
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8" />
@@ -287,10 +287,15 @@ function triggerSearch(): void {
 }
 
 /* ===== 键盘焦点 ===== */
-.csb button:focus-visible,
-.csb input:focus-visible {
+/* 输入框聚焦态由 .csb-field 统一呈现（主色边框 + 光圈），
+   输入框自身不再叠加 outline，避免出现内部多余边框 */
+.csb button:focus-visible {
   outline: 2px solid var(--csb-primary);
   outline-offset: 2px;
+}
+
+.csb input:focus-visible {
+  outline: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,6 @@
 package com.xiaokan.user.controller.request;
 
-import cn.hutool.db.Page;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.Data;
 
 @Data

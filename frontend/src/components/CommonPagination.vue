@@ -12,6 +12,7 @@
  * --adm-* 设计令牌，其他页面使用内置回退值。
  */
 import { computed, ref } from 'vue'
+import CommonSelect from '@/components/CommonSelect.vue'
 
 interface Props {
   page: number
@@ -37,6 +38,10 @@ const emit = defineEmits<{
 }>()
 
 const totalPages = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)))
+
+/** 当前页展示的记录区间：左闭右开换算，无数据时两端均为 0 */
+const rangeStart = computed(() => (props.total === 0 ? 0 : (props.page - 1) * props.pageSize + 1))
+const rangeEnd = computed(() => Math.min(props.page * props.pageSize, props.total))
 
 type PageCell = number | 'ellipsis-left' | 'ellipsis-right'
 
@@ -73,9 +78,14 @@ function go(target: number): void {
   emit('change')
 }
 
+/** 每页条数下拉选项 */
+const sizeOptions = computed(() =>
+    props.pageSizes.map((s) => ({ value: String(s), label: `${s} 条/页` })),
+)
+
 /** 每页条数切换：重置回第 1 页避免越界 */
-function onSizeChange(event: Event): void {
-  const size = Number((event.target as HTMLSelectElement).value)
+function onSizeChange(value: string): void {
+  const size = Number(value)
   if (size === props.pageSize) return
   emit('update:pageSize', size)
   if (props.page !== 1) emit('update:page', 1)
@@ -100,55 +110,61 @@ function jump(): void {
       <slot />
     </div>
 
-    <span v-if="showTotal" class="pag-total">共 {{ total }} 条</span>
+    <span v-if="showTotal" class="pag-total">显示第 {{ rangeStart }} - {{ rangeEnd }} 条，共 {{ total }} 条记录</span>
 
-    <label v-if="showSizes" class="pag-sizes">
-      <select class="pag-select" :value="pageSize" aria-label="每页条数" @change="onSizeChange">
-        <option v-for="s in pageSizes" :key="s" :value="s">{{ s }} 条/页</option>
-      </select>
-    </label>
-
-    <div class="pag-pages">
-      <button class="pag-btn" type="button" :disabled="page <= 1" aria-label="上一页" @click="go(page - 1)">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="15 18 9 12 15 6" />
-        </svg>
-      </button>
-      <template v-for="(cell, i) in cells" :key="`${cell}-${i}`">
-        <span v-if="typeof cell === 'string'" class="pag-ellipsis" aria-hidden="true">…</span>
-        <button
-          v-else
-          class="pag-btn pag-num"
-          type="button"
-          :class="{ active: cell === page }"
-          :aria-current="cell === page ? 'page' : undefined"
-          @click="go(cell)"
-        >
-          {{ cell }}
-        </button>
-      </template>
-      <button class="pag-btn" type="button" :disabled="page >= totalPages" aria-label="下一页" @click="go(page + 1)">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="9 18 15 12 9 6" />
-        </svg>
-      </button>
-    </div>
-
-    <span v-if="showJumper && totalPages > 1" class="pag-jumper">
-      跳至
-      <input
-        v-model="jumperInput"
-        class="pag-input"
-        type="number"
-        min="1"
-        :max="totalPages"
-        aria-label="页码跳转"
-        placeholder="页码"
-        @keydown.enter="jump"
-        @blur="jump"
+    <div class="pag-right">
+      <CommonSelect
+          v-if="showSizes"
+          id="pag-size-select"
+          class="pag-size-select"
+          :model-value="String(pageSize)"
+          :options="sizeOptions"
+          aria-label="每页条数"
+          @update:model-value="onSizeChange"
       />
-      页
-    </span>
+
+      <div class="pag-pages">
+        <button class="pag-btn" type="button" :disabled="page <= 1" aria-label="上一页" @click="go(page - 1)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+        <template v-for="(cell, i) in cells" :key="`${cell}-${i}`">
+          <span v-if="typeof cell === 'string'" class="pag-ellipsis" aria-hidden="true">…</span>
+          <button
+              v-else
+              class="pag-btn pag-num"
+              type="button"
+              :class="{ active: cell === page }"
+              :aria-current="cell === page ? 'page' : undefined"
+              @click="go(cell)"
+          >
+            {{ cell }}
+          </button>
+        </template>
+        <button class="pag-btn" type="button" :disabled="page >= totalPages" aria-label="下一页" @click="go(page + 1)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </button>
+      </div>
+
+      <span v-if="showJumper && totalPages > 1" class="pag-jumper">
+        跳至
+        <input
+            v-model="jumperInput"
+            class="pag-input"
+            type="number"
+            min="1"
+            :max="totalPages"
+            aria-label="页码跳转"
+            placeholder="页码"
+            @keydown.enter="jump"
+            @blur="jump"
+        />
+        页
+      </span>
+    </div>
   </nav>
 </template>
 
@@ -182,24 +198,24 @@ function jump(): void {
   font-variant-numeric: tabular-nums;
 }
 
-/* ===== 每页条数切换 ===== */
-.pag-select {
-  height: 30px;
-  padding: 0 8px;
-  background: #fff;
-  border: 1px solid var(--pag-border);
-  border-radius: 8px;
-  font-family: inherit;
-  font-size: 13px;
-  color: var(--pag-text-2);
-  cursor: pointer;
-  outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+/* 右侧控制区：每页条数 + 页码 + 跳转，整体靠右与左侧统计呼应 */
+.pag-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 14px;
 }
 
-.pag-select:focus {
-  border-color: var(--pag-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pag-primary) 12%, transparent);
+/* ===== 每页条数切换：复用 CommonSelect，触发器与页码按钮同高 ===== */
+.pag-size-select {
+  width: 104px;
+  flex: none;
+}
+
+.pag-size-select :deep(.cselect-trigger) {
+  height: 30px;
+  border-radius: 8px;
 }
 
 /* ===== 页码按钮 ===== */
@@ -301,7 +317,6 @@ function jump(): void {
 
 /* ===== 键盘焦点 ===== */
 .pag button:focus-visible,
-.pag select:focus-visible,
 .pag input:focus-visible {
   outline: 2px solid var(--pag-primary);
   outline-offset: 2px;

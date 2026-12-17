@@ -1,11 +1,14 @@
 package com.xiaokan.knowledge.service.impl;
 
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiaokan.common.UserContext;
 import com.xiaokan.error.BusinessException;
 import com.xiaokan.error.ErrorCode;
 import com.xiaokan.knowledge.controller.request.CreateKnowledgeRequest;
+import com.xiaokan.knowledge.controller.request.KnowledgePageRequest;
 import com.xiaokan.knowledge.controller.request.UpdateKnowledgeRequest;
 import com.xiaokan.knowledge.controller.vo.KnowledgeVO;
 import com.xiaokan.knowledge.dao.entity.KnowledgeBaseDO;
@@ -13,7 +16,6 @@ import com.xiaokan.knowledge.dao.mapper.KnowledgeBaseMapper;
 import com.xiaokan.knowledge.service.KnowledgeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
@@ -69,10 +71,37 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             s3Client.createBucket(CreateBucketRequest.builder().bucket(bucketName).build());
             log.info("创建 RustFS 桶成功：{}", bucketName);
         } catch (AwsServiceException | SdkClientException e) {
-            throw new RuntimeException(e);
+            log.error("创建 RustFS 桶失败,原因:{}", e.getMessage());
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), e.getMessage());
         }
 
         return kbDO.getId();
+    }
+
+    @Override
+    public IPage<KnowledgeVO> list(KnowledgePageRequest request) {
+        Page<KnowledgeBaseDO> page = new Page<>(request.getCurrent(), request.getSize());
+        Page<KnowledgeBaseDO> kbPage = knowledgeBaseMapper.selectPage(page,
+                Wrappers.lambdaQuery(KnowledgeBaseDO.class)
+                        .and(w -> {
+                            w.like(KnowledgeBaseDO::getName, request.getKeyword())
+                                    .or()
+                                    .like(KnowledgeBaseDO::getCollectionName, request.getKeyword());
+                        })
+                        .orderByDesc(KnowledgeBaseDO::getCreateTime)
+        );
+
+        return kbPage.convert(kbDO -> KnowledgeVO.builder()
+                .id(kbDO.getId())
+                .name(kbDO.getName())
+                .collectionName(kbDO.getCollectionName())
+                .embeddingModel(kbDO.getEmbeddingModel())
+                .createBy(kbDO.getCreateBy())
+                .createTime(kbDO.getCreateTime())
+                .updateBy(kbDO.getUpdateBy())
+                .updateTime(kbDO.getUpdateTime())
+                .build()
+        );
     }
 
     @Override
@@ -82,9 +111,16 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "知识库不存在");
         }
 
-        KnowledgeVO knowledgeVO = new KnowledgeVO();
-        BeanUtils.copyProperties(kbDO, knowledgeVO);
-        return knowledgeVO;
+        return KnowledgeVO.builder()
+                .id(kbDO.getId())
+                .name(kbDO.getName())
+                .collectionName(kbDO.getCollectionName())
+                .embeddingModel(kbDO.getEmbeddingModel())
+                .createBy(kbDO.getCreateBy())
+                .createTime(kbDO.getCreateTime())
+                .updateBy(kbDO.getUpdateBy())
+                .updateTime(kbDO.getUpdateTime())
+                .build();
     }
 
     @Override

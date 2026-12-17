@@ -25,10 +25,12 @@ export class ApiError extends Error {
   }
 }
 
-/** 请求选项：本项目当前的请求面只需要 method 与 data */
+/** 请求选项 */
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
   data?: unknown
+  /** 查询参数（GET 场景），由 axios 序列化为 URL 查询串 */
+  params?: object
 }
 
 const http = axios.create({

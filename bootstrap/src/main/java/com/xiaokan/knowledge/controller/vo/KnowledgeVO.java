@@ -1,11 +1,13 @@
 package com.xiaokan.knowledge.controller.vo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
 
 @Data
+@Builder
 public class KnowledgeVO {
 
     private String id;

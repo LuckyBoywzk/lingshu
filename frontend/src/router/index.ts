@@ -35,9 +35,15 @@ const router = createRouter({
         },
         {
           path: 'users',
-          name: 'admin-users',
+          name: 'admin-user-list',
           component: () => import('@/views/admin/AdminPlaceholderView.vue'),
-          meta: { title: '用户管理' },
+          meta: { title: '用户列表' },
+        },
+        {
+          path: 'users/role',
+          name: 'admin-user-role',
+          component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+          meta: { title: '角色权限' },
         },
         {
           path: 'ai',

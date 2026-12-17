@@ -37,7 +37,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public IPage<UserVO> getUserList(UserPageRequest userPageRequest) {
-        Page<UserDO> page = new Page<>(userPageRequest.getPageNumber(), userPageRequest.getPageSize());
+        Page<UserDO> page = new Page<>(userPageRequest.getCurrent(), userPageRequest.getSize());
         Page<UserDO> userPage = userMapper.selectPage(page,
                 Wrappers.lambdaQuery(UserDO.class)
                         .eq(UserDO::getDeleted, 0)

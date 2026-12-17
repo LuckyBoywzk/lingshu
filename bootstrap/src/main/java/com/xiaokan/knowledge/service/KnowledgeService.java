@@ -1,6 +1,8 @@
 package com.xiaokan.knowledge.service;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xiaokan.knowledge.controller.request.CreateKnowledgeRequest;
+import com.xiaokan.knowledge.controller.request.KnowledgePageRequest;
 import com.xiaokan.knowledge.controller.request.UpdateKnowledgeRequest;
 import com.xiaokan.knowledge.controller.vo.KnowledgeVO;
 
@@ -13,6 +15,14 @@ public interface KnowledgeService {
      * @return 知识库 ID
      */
     String create(CreateKnowledgeRequest request);
+
+    /**
+     * 获取全部知识库列表，按创建时间倒序
+     *
+     * @param request 查询参数
+     * @return 知识库列表
+     */
+    IPage<KnowledgeVO> list(KnowledgePageRequest request);
 
     /**
      * 获取知识库信息

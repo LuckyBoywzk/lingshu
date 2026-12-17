@@ -1,8 +1,10 @@
 package com.xiaokan.knowledge.controller;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xiaokan.common.Result;
 import com.xiaokan.common.Results;
 import com.xiaokan.knowledge.controller.request.CreateKnowledgeRequest;
+import com.xiaokan.knowledge.controller.request.KnowledgePageRequest;
 import com.xiaokan.knowledge.controller.request.UpdateKnowledgeRequest;
 import com.xiaokan.knowledge.controller.vo.KnowledgeVO;
 import com.xiaokan.knowledge.service.KnowledgeService;
@@ -21,6 +23,12 @@ public class KnowledgeController {
     @PostMapping("/knowledge")
     public Result<String> createKnowledgeBase(@RequestBody CreateKnowledgeRequest request) {
         return Results.success(knowledgeService.create(request));
+    }
+
+    @GetMapping("/knowledge/list")
+    public Result<IPage<KnowledgeVO>> listKnowledgeBases(KnowledgePageRequest request) {
+        IPage<KnowledgeVO> page = knowledgeService.list(request);
+        return Results.success(page);
     }
 
     @GetMapping("/knowledge/{id}")

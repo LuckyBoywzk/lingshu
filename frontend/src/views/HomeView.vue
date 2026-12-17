@@ -14,6 +14,7 @@ import { openLoginModal } from '@/auth/loginModal'
 import { deleteConversation, listConversations, renameConversation, type ConversationVO } from '@/api/conversation'
 import { listMessages, likeMessage, dislikeMessage, type MessageVO } from '@/api/message'
 import { renderMarkdown } from '@/utils/markdown'
+import logoUrl from '@/assets/logo.svg'
 import {
   cancelChat,
   connectChatStream,
@@ -819,7 +820,7 @@ async function handleLogout(): Promise<void> {
       <aside class="sidebar" :class="{ collapsed }">
         <div class="sidebar-inner">
           <div class="sidebar-top">
-            <span class="brand">灵枢</span>
+            <span class="brand"><img class="brand-logo" :src="logoUrl" alt="" />灵枢</span>
             <button class="icon-btn" :title="collapsed ? '展开侧栏' : '收起侧栏'" @click="collapsed = !collapsed">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="4" width="18" height="16" rx="2.5" />
@@ -1091,9 +1092,18 @@ async function handleLogout(): Promise<void> {
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 18px;
   font-weight: 600;
   color: #1f2329;
+}
+
+.brand-logo {
+  width: 24px;
+  height: 24px;
+  flex: none;
 }
 
 .icon-btn {
