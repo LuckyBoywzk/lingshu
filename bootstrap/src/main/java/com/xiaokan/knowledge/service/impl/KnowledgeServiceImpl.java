@@ -13,15 +13,12 @@ import com.xiaokan.knowledge.controller.request.UpdateKnowledgeRequest;
 import com.xiaokan.knowledge.controller.vo.KnowledgeVO;
 import com.xiaokan.knowledge.dao.entity.KnowledgeBaseDO;
 import com.xiaokan.knowledge.dao.mapper.KnowledgeBaseMapper;
+import com.xiaokan.knowledge.service.FileStorageService;
 import com.xiaokan.knowledge.service.KnowledgeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import software.amazon.awssdk.awscore.exception.AwsServiceException;
-import software.amazon.awssdk.core.exception.SdkClientException;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 
 @Slf4j
 @Service
@@ -29,7 +26,7 @@ import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 public class KnowledgeServiceImpl implements KnowledgeService {
 
     private final KnowledgeBaseMapper knowledgeBaseMapper;
-    private final S3Client s3Client;
+    private final FileStorageService fileStorageService;
 
     @Transactional
     @Override
@@ -66,14 +63,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         knowledgeBaseMapper.insert(kbDO);
 
         String bucketName = request.getCollectionName();
-        // 创建 RustFS 桶
-        try {
-            s3Client.createBucket(CreateBucketRequest.builder().bucket(bucketName).build());
-            log.info("创建 RustFS 桶成功：{}", bucketName);
-        } catch (AwsServiceException | SdkClientException e) {
-            log.error("创建 RustFS 桶失败,原因:{}", e.getMessage());
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), e.getMessage());
-        }
+        fileStorageService.createBucket(bucketName);
 
         return kbDO.getId();
     }

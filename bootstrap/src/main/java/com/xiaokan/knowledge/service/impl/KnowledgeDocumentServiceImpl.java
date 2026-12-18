@@ -1,0 +1,82 @@
+package com.xiaokan.knowledge.service.impl;
+
+import com.xiaokan.error.BusinessException;
+import com.xiaokan.error.ErrorCode;
+import com.xiaokan.knowledge.controller.request.DocumentUploadRequest;
+import com.xiaokan.knowledge.controller.vo.DocumentVO;
+import com.xiaokan.knowledge.dto.FileUploadResult;
+import com.xiaokan.knowledge.dao.entity.DocumentDO;
+import com.xiaokan.knowledge.dao.entity.KnowledgeBaseDO;
+import com.xiaokan.knowledge.dao.mapper.DocumentMapper;
+import com.xiaokan.knowledge.dao.mapper.KnowledgeBaseMapper;
+import com.xiaokan.knowledge.enums.ChunkStatus;
+import com.xiaokan.knowledge.enums.FileType;
+import com.xiaokan.knowledge.service.FileStorageService;
+import com.xiaokan.knowledge.service.KnowledgeDocumentService;
+import lombok.RequiredArgsConstructor;
+import org.apache.tika.Tika;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.io.InputStream;
+
+@Service
+@RequiredArgsConstructor
+public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
+
+    private static final Tika TIKA = new Tika();
+    private final KnowledgeBaseMapper knowledgeBaseMapper;
+    private final DocumentMapper documentMapper;
+    private final FileStorageService fileStorageService;
+
+    @Override
+    public DocumentVO upload(String kbId, MultipartFile file, DocumentUploadRequest request) {
+        KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(kbId);
+        if (kbDO == null) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "知识库不存在，无法上传");
+        }
+
+        FileType fileType;
+        String originalFilename = file.getOriginalFilename();
+        // 校验文件类型
+        try (InputStream is = file.getInputStream()) {
+            String detectedContentType = TIKA.detect(is, originalFilename);
+            fileType = FileType.fromMimeType(detectedContentType);
+        } catch (IOException e) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "文件类型校验失败");
+        }
+        if (fileType == null) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "不支持的文件类型");
+        }
+
+        // 上传文件
+        FileUploadResult uploadResult = fileStorageService.upload(file, kbDO.getCollectionName());
+
+        DocumentDO docDo = DocumentDO.builder()
+                .knowledgeBaseId(kbId)
+                .name(originalFilename)
+                .storageKey(uploadResult.key())
+                .fileType(fileType.getValue())
+                .fileSize(file.getSize())
+                .chunkConfig(new DocumentDO.ChunkConfig(request.getChunkSize(), request.getOverlap(), request.getTolerance()))
+                .status(ChunkStatus.PENDING.getValue())
+                .build();
+        documentMapper.insert(docDo);
+        return DocumentVO.builder()
+                .id(docDo.getId())
+                .knowledgeBaseId(docDo.getKnowledgeBaseId())
+                .name(docDo.getName())
+                .storageKey(docDo.getStorageKey())
+                .fileType(docDo.getFileType())
+                .fileSize(docDo.getFileSize())
+                .chunkConfig(docDo.getChunkConfig())
+                .chunkCount(docDo.getChunkCount())
+                .status(docDo.getStatus())
+                .createTime(docDo.getCreateTime())
+                .updateTime(docDo.getUpdateTime())
+                .build();
+    }
+
+
+}

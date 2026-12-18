@@ -5,6 +5,12 @@ server:
 spring:
   application:
     name: lingshu
+  servlet:
+    multipart:
+      # 单个文件最大 50MB
+      max-file-size: 50MB
+      # 单次请求最大 60MB（预留分块配置等表单数据空间）
+      max-request-size: 60MB
   datasource:
     driver-class-name: org.postgresql.Driver
     url: jdbc:postgresql://localhost:5432/lingshu?characterEncoding=utf-8
@@ -37,6 +43,13 @@ rustfs:
   url: http://localhost:9000
   access-key: rustfsadmin
   secret-key: rustfsadmin
+
+knowledge:
+  doc:
+    # 文档分块默认配置：块大小 / 重叠度 / 可容忍度
+    chunk-size: 500
+    overlap: 50
+    tolerance: 20
 
 rag:
   chat:

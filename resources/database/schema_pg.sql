@@ -118,8 +118,10 @@ CREATE TABLE "t_document" (
     id                VARCHAR(32)  PRIMARY KEY,
     knowledge_base_id VARCHAR(32)  NOT NULL,
     name              VARCHAR(255) NOT NULL,
+    storage_key       VARCHAR(512) NOT NULL,
     file_type         VARCHAR(32),
     file_size         BIGINT,
+    chunk_config      JSONB        NOT NULL,
     chunk_count       INT          NOT NULL DEFAULT 0,
     status            VARCHAR(32)  NOT NULL DEFAULT 'pending',
     error_msg         VARCHAR(512),
@@ -130,9 +132,11 @@ CREATE TABLE "t_document" (
 COMMENT ON TABLE  "t_document"                  IS '文档表';
 COMMENT ON COLUMN "t_document".id               IS '主键ID（雪花算法生成）';
 COMMENT ON COLUMN "t_document".knowledge_base_id IS '所属知识库ID';
-COMMENT ON COLUMN "t_document".name             IS '文件名（含扩展名）';
-COMMENT ON COLUMN "t_document".file_type        IS '文件类型(pdf/md/txt/docx)';
+COMMENT ON COLUMN "t_document".name             IS '文件名';
+COMMENT ON COLUMN "t_document".storage_key      IS '存储对象 key（对象存储中的唯一标识）';
+COMMENT ON COLUMN "t_document".file_type        IS '文件类型(pdf/md/txt/docx/xlsx/csv)';
 COMMENT ON COLUMN "t_document".file_size        IS '文件大小（字节）';
+COMMENT ON COLUMN "t_document".chunk_config     IS '分块配置 {"size":块大小,"overlap":重叠度,"tolerance":可容忍度}（上传时可覆盖默认值）';
 COMMENT ON COLUMN "t_document".chunk_count      IS '分块数量（分块完成后回填）';
 COMMENT ON COLUMN "t_document".status           IS '处理状态(pending/processing/completed/failed)';
 COMMENT ON COLUMN "t_document".error_msg        IS '失败原因';
