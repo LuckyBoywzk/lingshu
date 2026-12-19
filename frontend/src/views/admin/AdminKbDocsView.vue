@@ -7,7 +7,8 @@
  *
  * 数据来源：GET /api/knowledge/doc/list（服务端分页 + keyword 过滤，
  * 按创建时间倒序；当前后端为全局查询，不做知识库维度过滤）。
- * 新增 = 文件上传（DocCreateModal），删除 = DELETE /api/knowledge/doc/{id}。
+ * 新增 = 文件上传（DocCreateModal），分块 = POST /api/knowledge/doc/startChunk/{id}（异步），
+ * 删除 = DELETE /api/knowledge/doc/{id}。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -16,7 +17,7 @@ import CommonPagination from '@/components/CommonPagination.vue'
 import CommonEmptyState from '@/components/CommonEmptyState.vue'
 import DocCreateModal from './DocCreateModal.vue'
 import DocDeleteModal from './DocDeleteModal.vue'
-import { deleteDocument, listDocuments, type DocumentStatus, type DocumentVO } from '@/api/document'
+import { deleteDocument, listDocuments, startChunk, type DocumentStatus, type DocumentVO } from '@/api/document'
 import { ApiError } from '@/api/request'
 import { showToast } from '@/utils/toast'
 
@@ -138,14 +139,26 @@ function typeLabel(fileType: string): string {
 
 /* ===== 分块 ===== */
 
+/** 正在提交分块任务的文档 ID（行级 loading，防止重复提交） */
+const chunkingId = ref('')
+
 /**
- * 分块 / 重新分块：后端分块处理接口尚未提供，当前以浮动提示占位。
- * 接入点预留：POST /api/knowledge/doc/{id}/chunk（触发重新解析、分块与向量化），
- * 接入后在此调用接口并刷新列表。
+ * 分块 / 重新分块：POST /api/knowledge/doc/startChunk/{id}，
+ * 后端异步处理（RocketMQ），成功后刷新列表以同步处理中状态
  */
-function handleChunk(doc: DocumentVO): void {
-  const action = doc.chunkCount ? '重新分块' : '分块'
-  showToast(`「${doc.name}」${action}功能待后端接口接入`)
+async function handleChunk(doc: DocumentVO): Promise<void> {
+  if (chunkingId.value) return
+  chunkingId.value = doc.id
+  try {
+    await startChunk(doc.id)
+    const action = doc.chunkCount ? '重新分块' : '分块'
+    showToast(`「${doc.name}」${action}任务已提交`)
+    loadDocs()
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : '分块任务提交失败，请稍后重试', 'error')
+  } finally {
+    chunkingId.value = ''
+  }
 }
 
 /* ===== 删除 ===== */
@@ -309,8 +322,9 @@ function handleCreated(): void {
                 <button
                     class="docs-icon-btn docs-icon-primary"
                     type="button"
-                    :title="d.chunkCount ? '重新分块' : '分块'"
-                    :aria-label="d.chunkCount ? '重新分块' : '分块'"
+                    :title="d.status === 'processing' ? '分块处理中' : (d.chunkCount ? '重新分块' : '分块')"
+                    :aria-label="d.status === 'processing' ? '分块处理中' : (d.chunkCount ? '重新分块' : '分块')"
+                    :disabled="chunkingId === d.id || d.status === 'processing'"
                     @click="handleChunk(d)"
                 >
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -715,6 +729,17 @@ function handleCreated(): void {
 .docs-icon-primary:hover {
   background: var(--adm-primary-soft, #eef2ff);
   color: var(--adm-primary-deep, #4f46e5);
+}
+
+/* 分块按钮禁用态：提交中或文档已处于处理中，禁用反馈需压过悬停高亮 */
+.docs-icon-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.docs-icon-btn:disabled:hover {
+  background: transparent;
+  color: var(--adm-text-3, #94a3b8);
 }
 
 /* ===== 空状态 / 加载态 ===== */

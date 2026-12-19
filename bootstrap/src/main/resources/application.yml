@@ -59,3 +59,8 @@ rag:
     base-url: https://api.deepseek.com/chat/completions
     model: deepseek-flash
     api-key: ${LLM_API_KEY:}
+
+rocketmq:
+  name-server: 127.0.0.1:9876
+  producer:
+    group: lingshu-producer-pg

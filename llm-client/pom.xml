@@ -18,11 +18,10 @@
     </properties>
 
     <dependencies>
-        <!-- okhttp -->
+        <!-- okhttp（OkHttp 5 的 JVM 类在 okhttp-jvm 坐标下，版本由根 pom dependencyManagement 统一管理） -->
         <dependency>
             <groupId>com.squareup.okhttp3</groupId>
-            <artifactId>okhttp</artifactId>
-            <version>4.12.0</version>
+            <artifactId>okhttp-jvm</artifactId>
         </dependency>
 
         <!-- gson -->

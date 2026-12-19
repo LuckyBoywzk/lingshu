@@ -20,9 +20,9 @@ public interface KnowledgeDocumentService {
     /**
      * 开始分块处理
      *
-     * @param id 文档id
+     * @param docId 文档id
      */
-    void startChunk(String id);
+    void startChunk(String docId);
 
     /**
      * 获取知识库文档分页列表

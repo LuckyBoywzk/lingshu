@@ -362,6 +362,11 @@ const editingId = ref<string | null>(null)
 const editingTitle = ref('')
 const renameInputEl = ref<HTMLInputElement | null>(null)
 
+/** 函数式 ref：v-for 内的字符串 ref 会被 Vue 收集为数组，需显式赋值保证拿到单个元素 */
+function setRenameInputEl(el: unknown): void {
+  renameInputEl.value = el as HTMLInputElement | null
+}
+
 function startRename(conv: ConversationItem): void {
   if (streaming.value || !conv.id) return
   editingId.value = conv.id
@@ -961,7 +966,7 @@ async function handleLogout(): Promise<void> {
                 </svg>
                 <input
                   v-if="editingId === conv.id"
-                  ref="renameInputEl"
+                  :ref="setRenameInputEl"
                   v-model="editingTitle"
                   class="conv-rename-input"
                   @click.stop

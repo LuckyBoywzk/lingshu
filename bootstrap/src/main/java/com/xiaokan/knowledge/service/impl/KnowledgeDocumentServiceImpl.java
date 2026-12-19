@@ -18,8 +18,10 @@ import com.xiaokan.knowledge.enums.ChunkStatus;
 import com.xiaokan.knowledge.enums.FileType;
 import com.xiaokan.knowledge.service.FileStorageService;
 import com.xiaokan.knowledge.service.KnowledgeDocumentService;
+import com.xiaokan.mq.producer.MessageQueueProducer;
 import lombok.RequiredArgsConstructor;
 import org.apache.tika.Tika;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -34,6 +36,10 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final DocumentMapper documentMapper;
     private final FileStorageService fileStorageService;
+    private final MessageQueueProducer messageQueueProducer;
+
+    @Value("knowledge-document-chunk_topic")
+    private String topic;
 
     @Override
     public DocumentVO upload(String kbId, MultipartFile file, DocumentUploadRequest request) {
@@ -88,8 +94,13 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     }
 
     @Override
-    public void startChunk(String id) {
+    public void startChunk(String docId) {
+        DocumentDO docDO = documentMapper.selectById(docId);
+        if (docDO == null) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "文档不存在");
+        }
 
+        messageQueueProducer.send(topic, docId);
     }
 
     @Override

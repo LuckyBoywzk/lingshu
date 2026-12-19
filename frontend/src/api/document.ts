@@ -81,6 +81,13 @@ export function uploadDocument(kbId: string, file: File, config: ChunkConfig): P
     })
 }
 
+/**
+ * 触发文档分块（异步处理：后端投递 RocketMQ 消息，由消费者解析、分块并回填状态）
+ */
+export function startChunk(id: string): Promise<void> {
+    return request(`/api/knowledge/doc/startChunk/${encodeURIComponent(id)}`, { method: 'POST' })
+}
+
 /** 删除知识库文档（含分块与向量数据的清理预期） */
 export function deleteDocument(id: string): Promise<void> {
     return request(`/api/knowledge/doc/${encodeURIComponent(id)}`, { method: 'DELETE' })
