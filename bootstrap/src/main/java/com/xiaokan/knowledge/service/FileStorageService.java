@@ -22,4 +22,12 @@ public interface FileStorageService {
      * @return 上传结果
      */
     FileUploadResult upload(MultipartFile file, String bucketName);
+
+    /**
+     * 删除文件
+     *
+     * @param storageKey 存储键
+     * @param bucketName 存储桶名称
+     */
+    void deleteFile(String storageKey, String bucketName);
 }

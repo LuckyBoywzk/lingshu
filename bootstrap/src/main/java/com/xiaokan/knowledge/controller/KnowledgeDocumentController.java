@@ -1,7 +1,9 @@
 package com.xiaokan.knowledge.controller;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xiaokan.common.Result;
 import com.xiaokan.common.Results;
+import com.xiaokan.knowledge.controller.request.DocumentPageRequest;
 import com.xiaokan.knowledge.controller.request.DocumentUploadRequest;
 import com.xiaokan.knowledge.controller.vo.ChunkConfigVO;
 import com.xiaokan.knowledge.controller.vo.DocumentVO;
@@ -9,12 +11,7 @@ import com.xiaokan.knowledge.properties.KnowledgeProperties;
 import com.xiaokan.knowledge.service.KnowledgeDocumentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestPart;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -47,5 +44,40 @@ public class KnowledgeDocumentController {
                                              @RequestPart MultipartFile file,
                                              @ModelAttribute DocumentUploadRequest request) {
         return Results.success(knowledgeDocumentService.upload(kbId, file, request));
+    }
+
+    /**
+     * 开始分块处理
+     */
+    @PostMapping("/knowledge/doc/startChunk/{id}")
+    public Result<Void> startChunk(@PathVariable("id") String id) {
+        knowledgeDocumentService.startChunk(id);
+        return Results.success();
+    }
+
+    /**
+     * 获取知识库文档分页列表
+     */
+    @GetMapping("/knowledge/doc/list")
+    public Result<IPage<DocumentVO>> listDocuments(DocumentPageRequest request) {
+        IPage<DocumentVO> page = knowledgeDocumentService.listDocuments(request);
+        return Results.success(page);
+    }
+
+    /**
+     * 获取知识库文档详情
+     */
+    @GetMapping("/knowledge/doc/{id}")
+    public Result<DocumentVO> getDocument(@PathVariable("id") String id) {
+        return Results.success(knowledgeDocumentService.getDocument(id));
+    }
+
+    /**
+     * 删除知识库文档
+     */
+    @DeleteMapping("/knowledge/doc/{id}")
+    public Result<Void> deleteDocument(@PathVariable("id") String id) {
+        knowledgeDocumentService.deleteDocument(id);
+        return Results.success();
     }
 }

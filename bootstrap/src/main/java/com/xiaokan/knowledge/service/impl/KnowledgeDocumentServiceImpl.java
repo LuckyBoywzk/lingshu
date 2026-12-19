@@ -1,7 +1,12 @@
 package com.xiaokan.knowledge.service.impl;
 
+import cn.hutool.json.JSONUtil;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiaokan.error.BusinessException;
 import com.xiaokan.error.ErrorCode;
+import com.xiaokan.knowledge.controller.request.DocumentPageRequest;
 import com.xiaokan.knowledge.controller.request.DocumentUploadRequest;
 import com.xiaokan.knowledge.controller.vo.DocumentVO;
 import com.xiaokan.knowledge.dto.FileUploadResult;
@@ -53,30 +58,90 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         // 上传文件
         FileUploadResult uploadResult = fileStorageService.upload(file, kbDO.getCollectionName());
 
-        DocumentDO docDo = DocumentDO.builder()
+        DocumentDO docDO = DocumentDO.builder()
                 .knowledgeBaseId(kbId)
                 .name(originalFilename)
                 .storageKey(uploadResult.key())
                 .fileType(fileType.getValue())
                 .fileSize(file.getSize())
-                .chunkConfig(new DocumentDO.ChunkConfig(request.getChunkSize(), request.getOverlap(), request.getTolerance()))
+                .chunkConfig(JSONUtil.createObj()
+                        .set("chunkSize", request.getChunkSize())
+                        .set("overlap", request.getOverlap())
+                        .set("tolerance", request.getTolerance())
+                        .toString())
                 .status(ChunkStatus.PENDING.getValue())
                 .build();
-        documentMapper.insert(docDo);
+        documentMapper.insert(docDO);
         return DocumentVO.builder()
-                .id(docDo.getId())
-                .knowledgeBaseId(docDo.getKnowledgeBaseId())
-                .name(docDo.getName())
-                .storageKey(docDo.getStorageKey())
-                .fileType(docDo.getFileType())
-                .fileSize(docDo.getFileSize())
-                .chunkConfig(docDo.getChunkConfig())
-                .chunkCount(docDo.getChunkCount())
-                .status(docDo.getStatus())
-                .createTime(docDo.getCreateTime())
-                .updateTime(docDo.getUpdateTime())
+                .id(docDO.getId())
+                .knowledgeBaseId(docDO.getKnowledgeBaseId())
+                .name(docDO.getName())
+                .storageKey(docDO.getStorageKey())
+                .fileType(docDO.getFileType())
+                .fileSize(docDO.getFileSize())
+                .chunkConfig(docDO.getChunkConfig())
+                .chunkCount(docDO.getChunkCount())
+                .status(docDO.getStatus())
+                .createTime(docDO.getCreateTime())
+                .updateTime(docDO.getUpdateTime())
                 .build();
     }
 
+    @Override
+    public void startChunk(String id) {
 
+    }
+
+    @Override
+    public IPage<DocumentVO> listDocuments(DocumentPageRequest request) {
+        Page<DocumentDO> page = new Page<>(request.getCurrent(), request.getSize());
+        Page<DocumentDO> selectPage = documentMapper.selectPage(page,
+                Wrappers.lambdaQuery(DocumentDO.class)
+                        .like(DocumentDO::getName, request.getKeyword())
+                        .orderByDesc(DocumentDO::getCreateTime)
+        );
+        return selectPage.convert(docDO -> DocumentVO.builder()
+                .id(docDO.getId())
+                .knowledgeBaseId(docDO.getKnowledgeBaseId())
+                .name(docDO.getName())
+                .storageKey(docDO.getStorageKey())
+                .fileType(docDO.getFileType())
+                .fileSize(docDO.getFileSize())
+                .chunkConfig(docDO.getChunkConfig())
+                .chunkCount(docDO.getChunkCount())
+                .status(docDO.getStatus())
+                .createTime(docDO.getCreateTime())
+                .updateTime(docDO.getUpdateTime())
+                .build());
+    }
+
+    @Override
+    public DocumentVO getDocument(String id) {
+        DocumentDO docDO = documentMapper.selectById(id);
+        return DocumentVO.builder()
+                .id(docDO.getId())
+                .knowledgeBaseId(docDO.getKnowledgeBaseId())
+                .name(docDO.getName())
+                .storageKey(docDO.getStorageKey())
+                .fileType(docDO.getFileType())
+                .fileSize(docDO.getFileSize())
+                .chunkConfig(docDO.getChunkConfig())
+                .chunkCount(docDO.getChunkCount())
+                .status(docDO.getStatus())
+                .createTime(docDO.getCreateTime())
+                .updateTime(docDO.getUpdateTime())
+                .build();
+    }
+
+    @Override
+    public void deleteDocument(String id) {
+        int row = documentMapper.deleteById(id);
+        if (row <= 0) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+        }
+
+        DocumentDO docDO = documentMapper.selectById(id);
+        KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(docDO.getKnowledgeBaseId());
+        fileStorageService.deleteFile(docDO.getStorageKey(), kbDO.getCollectionName());
+    }
 }

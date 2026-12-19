@@ -13,7 +13,9 @@ spring:
       max-request-size: 60MB
   datasource:
     driver-class-name: org.postgresql.Driver
-    url: jdbc:postgresql://localhost:5432/lingshu?characterEncoding=utf-8
+    # stringtype=unspecified：String 参数（如 t_document.chunk_config 的 jsonb 原文）按未指定类型发送，
+    # 由服务端按目标列隐式转换，否则 varchar → jsonb 无隐式转换会导致插入报错
+    url: jdbc:postgresql://localhost:5432/lingshu?characterEncoding=utf-8&stringtype=unspecified
     username: postgres
     password: postgres
   data:

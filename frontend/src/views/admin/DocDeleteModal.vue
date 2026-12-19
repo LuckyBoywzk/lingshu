@@ -1,18 +1,20 @@
 <script setup lang="ts">
 /**
- * 删除文档确认弹窗（纯前端占位交互）
+ * 删除文档确认弹窗
  *
  * 危险操作确认：红色强调按钮 + 高斯模糊遮罩；确认后
- * emit('success') 交由父级从本地列表移除，后端接口接入后
- * 替换为 DELETE /api/document/{id} 调用。
+ * emit('success') 交由父级调用 DELETE /api/knowledge/doc/{id}，
+ * 父级经 loading 属性回传请求状态以禁用按钮与文案。
  */
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { showToast } from '@/utils/toast'
 
 const props = defineProps<{
   open: boolean
   /** 文档标题用于确认文案 */
   docName: string
+  /** 父级删除请求进行中 */
+  loading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -22,8 +24,11 @@ const emit = defineEmits<{
 
 const submitting = ref(false)
 
+/** 父级请求进行中或本弹窗提交中 */
+const busy = computed(() => submitting.value || !!props.loading)
+
 function close(): void {
-  if (submitting.value) return
+  if (busy.value) return
   emit('update:open', false)
 }
 
@@ -44,10 +49,9 @@ onBeforeUnmount(() => {
 })
 
 function handleDelete(): void {
-  if (submitting.value) return
+  if (busy.value) return
   submitting.value = true
   emit('success')
-  submitting.value = false
 }
 </script>
 
@@ -69,9 +73,9 @@ function handleDelete(): void {
           </p>
 
           <div class="kb-modal-actions">
-            <button class="adm-btn adm-btn-ghost" type="button" :disabled="submitting" @click="close">取消</button>
-            <button class="kb-danger-btn" type="button" :disabled="submitting" @click="handleDelete">
-              {{ submitting ? '删除中…' : '确认删除' }}
+            <button class="adm-btn adm-btn-ghost" type="button" :disabled="busy" @click="close">取消</button>
+            <button class="kb-danger-btn" type="button" :disabled="busy" @click="handleDelete">
+              {{ busy ? '删除中…' : '确认删除' }}
             </button>
           </div>
         </div>

@@ -29,9 +29,12 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         return UserVO.builder()
+                .id(user.getId())
                 .username(user.getUsername())
                 .role(user.getRole())
                 .avatar(user.getAvatar())
+                .createTime(user.getCreateTime())
+                .updateTime(user.getUpdateTime())
                 .build();
     }
 
@@ -48,9 +51,12 @@ public class UserServiceImpl implements UserService {
                         )
                         .orderByAsc(UserDO::getCreateTime));
         return userPage.convert(user -> UserVO.builder()
+                .id(user.getId())
                 .username(user.getUsername())
                 .role(user.getRole())
                 .avatar(user.getAvatar())
+                .createTime(user.getCreateTime())
+                .updateTime(user.getUpdateTime())
                 .build());
     }
 

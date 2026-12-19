@@ -95,7 +95,7 @@ CREATE TABLE "t_knowledge_base" (
     id              VARCHAR(32)  PRIMARY KEY,
     name            VARCHAR(128) NOT NULL,
     embedding_model VARCHAR(128) NOT NULL,
-    collection_name VARCHAR(128) NOT NULL UNIQUE,
+    collection_name VARCHAR(128) NOT NULL,
     create_by       VARCHAR(32)  NOT NULL,
     update_by       VARCHAR(32),
     create_time     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,

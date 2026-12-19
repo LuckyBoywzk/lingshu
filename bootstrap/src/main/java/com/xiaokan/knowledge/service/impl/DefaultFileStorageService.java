@@ -12,6 +12,7 @@ import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.io.IOException;
@@ -62,6 +63,18 @@ public class DefaultFileStorageService implements FileStorageService {
                 } catch (IOException ignored) {
                 }
             }
+        }
+    }
+
+    @Override
+    public void deleteFile(String storageKey, String bucketName) {
+        try {
+            s3Client.deleteObject(DeleteObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(storageKey)
+                    .build());
+        } catch (AwsServiceException | SdkClientException e) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), e.getMessage());
         }
     }
 }

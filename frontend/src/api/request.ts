@@ -31,6 +31,8 @@ export interface RequestOptions {
   data?: unknown
   /** 查询参数（GET 场景），由 axios 序列化为 URL 查询串 */
   params?: object
+  /** 请求超时毫秒数，默认 10000（大文件上传等慢请求可调大） */
+  timeout?: number
 }
 
 const http = axios.create({

@@ -40,6 +40,8 @@ interface MenuItem {
   path: string
   title: string
   icon: 'overview' | 'kb' | 'users' | 'ai' | 'system'
+  /** 分组辅助说明小字：渲染在该菜单项上方，用于功能区域划分 */
+  caption?: string
   children?: MenuChild[]
 }
 
@@ -55,15 +57,19 @@ const ICONS: Record<MenuItem['icon'], string> = {
       '<path d="M4 21v-7" /><path d="M4 10V3" /><path d="M12 21v-9" /><path d="M12 8V3" /><path d="M20 21v-5" /><path d="M20 12V3" /><line x1="2" y1="14" x2="6" y2="14" /><line x1="10" y1="8" x2="14" y2="8" /><line x1="18" y1="16" x2="22" y2="16" />',
 }
 
-/** 一级菜单：概览 / 知识库 / AI 管理 / 用户管理（含二级）/ 系统管理 */
+/**
+ * 一级菜单：概览 / 知识库 / AI 管理 / 用户管理（含二级）/ 系统管理
+ * caption 为分组说明小字：工作台（概览）、AI 能力（知识库与模型管理）、平台管理（用户与系统）
+ */
 const menu: MenuItem[] = [
-  { path: '/admin', title: '概览', icon: 'overview' },
-  { path: '/admin/kb', title: '知识库', icon: 'kb' },
+  { path: '/admin', title: '概览', icon: 'overview', caption: '工作台' },
+  { path: '/admin/kb', title: '知识库', icon: 'kb', caption: 'AI 能力' },
   { path: '/admin/ai', title: 'AI 管理', icon: 'ai' },
   {
     path: '/admin/users',
     title: '用户管理',
     icon: 'users',
+    caption: '平台管理',
     children: [
       { path: '/admin/users', title: '用户列表' },
       { path: '/admin/users/role', title: '角色权限' },
@@ -193,6 +199,8 @@ async function handleLogout(): Promise<void> {
 
         <nav class="side-menu">
           <template v-for="item in menu" :key="item.path">
+            <!-- 分组说明小字：弱化中性色，标识下方菜单项的功能范畴 -->
+            <p v-if="item.caption" class="menu-caption">{{ item.caption }}</p>
             <!-- 带二级菜单的父项（手风琴，同时最多展开一个；折叠态 hover 弹出浮层） -->
             <div
                 v-if="item.children"
@@ -388,12 +396,15 @@ async function handleLogout(): Promise<void> {
 
   /* 文字平滑收起：max-width + opacity 过渡（不用 display:none，避免位置跳动）。
      不压 line-height：行高瞬间归零会让文字字形垂直压叠成一条线，
-     各元素行高已固定且不高于图标/光球高度，折叠前后高度恒定 */
+     各元素行高已固定且不高于图标/光球高度，折叠前后高度恒定。
+     opacity 加快到 0.12s：折叠时文字在宽度收拢前期即淡出，避免字形被裁切产生残字闪烁 */
   .adm-side.collapsed .brand-text,
   .adm-side.collapsed .menu-text,
   .adm-side.collapsed .user-meta {
     max-width: 0;
     opacity: 0;
+    /* 折叠方向（本规则为目标态）：文字快速淡出 */
+    transition: max-width 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.12s ease;
   }
 
   /* Logo 光球居中：24px 内边距 + 24px 光球 = 72px 栏宽内恰好居中 */
@@ -418,6 +429,14 @@ async function handleLogout(): Promise<void> {
   /* 折叠态不展示内联二级菜单 */
   .adm-side.collapsed .menu-sub {
     display: none;
+  }
+
+  /* 折叠态隐藏分组说明小字：高度与内边距过渡到 0，菜单项平滑上移无跳动 */
+  .adm-side.collapsed .menu-caption {
+    height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
   }
 
   /* 折叠态：左侧竖条隐藏，改为图标底部 16x2 圆角短横线 */
@@ -493,7 +512,8 @@ async function handleLogout(): Promise<void> {
   white-space: nowrap;
   max-width: 200px;
   overflow: hidden;
-  transition: max-width 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.18s ease;
+  /* 展开方向（本规则为目标态）：opacity 延迟 0.12s，等容器宽度打开后再淡入，避免文字在窄容器中闪现残字 */
+  transition: max-width 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.16s ease 0.12s;
 }
 
 .brand-text small {
@@ -534,6 +554,27 @@ async function handleLogout(): Promise<void> {
       gap 0.28s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* 分组说明小字：弱化中性色，仅占文字宽度，不参与折叠动画（折叠态整体隐藏）。
+   全局为 border-box：height 30px = 上内边距 12 + 行高 14 + 下内边距 4 */
+.menu-caption {
+  margin: 0;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 12px 26px 4px;
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0.08em;
+  color: var(--adm-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  user-select: none;
+  /* 高度与内边距随折叠平滑收拢（替代 display:none，消除菜单项瞬间跳动的闪烁） */
+  transition:
+      height 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+      padding 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.12s ease;
+}
+
 /* 父级菜单是 button 元素，重置默认样式以复用 .menu-item 外观 */
 button.menu-item {
   border: none;
@@ -554,7 +595,8 @@ button.menu-item {
   overflow: hidden;
   white-space: nowrap;
   line-height: 18px;
-  transition: max-width 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.18s ease;
+  /* 展开方向（本规则为目标态）：opacity 延迟 0.12s，等容器宽度打开后再淡入，避免文字在窄容器中闪现残字 */
+  transition: max-width 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.16s ease 0.12s;
 }
 
 /* 返回对话按钮图标为 16px，文字行高同步收窄保持按钮高度恒定 */
@@ -768,7 +810,8 @@ button.menu-item {
   max-width: 200px;
   overflow: hidden;
   white-space: nowrap;
-  transition: max-width 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.18s ease;
+  /* 展开方向（本规则为目标态）：opacity 延迟 0.12s，等容器宽度打开后再淡入，避免文字在窄容器中闪现残字 */
+  transition: max-width 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.16s ease 0.12s;
 }
 
 .user-name {

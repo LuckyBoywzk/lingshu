@@ -1,7 +1,6 @@
 package com.xiaokan.knowledge.controller.vo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.xiaokan.knowledge.dao.entity.DocumentDO;
 import lombok.Builder;
 import lombok.Data;
 
@@ -42,9 +41,9 @@ public class DocumentVO {
     private Long fileSize;
 
     /**
-     * 分块配置
+     * 分块配置（jsonb 原文，与 t_document.chunk_config 一致）
      */
-    private DocumentDO.ChunkConfig chunkConfig;
+    private String chunkConfig;
 
     /**
      * 分块数量（分块完成后回填）

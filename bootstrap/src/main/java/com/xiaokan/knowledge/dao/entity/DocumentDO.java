@@ -1,7 +1,6 @@
 package com.xiaokan.knowledge.dao.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
-import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -9,8 +8,16 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * 构造器说明：@Data @Builder 组合下 Lombok 不再生成无参构造器，
+ * 而 MyBatis-Plus 的实体实例化路径（select 映射、@TableLogic+fill 触发的实体删除、
+ * MetaObjectHandler 填充）都依赖公共无参构造器，因此必须显式补齐；
+ * @AllArgsConstructor 供 @Builder 复用，builder() 用法不受影响。
+ */
 @Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 @TableName(value = "t_document")
 public class DocumentDO {
 
@@ -46,10 +53,10 @@ public class DocumentDO {
     private Long fileSize;
 
     /**
-     * 分块配置
+     * 分块配置（jsonb 原文：{"chunkSize":500,"overlap":50,"tolerance":20}，
+     * 分块处理时按需解析，避免 JSON TypeHandler 与构造器自动映射的类型问题）
      */
-    @TableField(typeHandler = JacksonTypeHandler.class)
-    private ChunkConfig chunkConfig;
+    private String chunkConfig;
 
     /**
      * 分块数量（分块完成后回填）
@@ -83,28 +90,4 @@ public class DocumentDO {
      */
     @TableLogic
     private Integer deleted;
-
-    /**
-     * 分块配置：块大小 / 重叠度 / 可容忍度
-     */
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class ChunkConfig {
-
-        /**
-         * 块大小
-         */
-        private Integer chunkSize;
-
-        /**
-         * 重叠度
-         */
-        private Integer overlap;
-
-        /**
-         * 可容忍度
-         */
-        private Integer tolerance;
-    }
 }

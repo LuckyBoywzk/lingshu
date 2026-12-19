@@ -323,7 +323,8 @@ function handleDocs(item: KbItem): void {
         <template v-else-if="filteredList.length">
           <div v-if="viewMode === 'list'" class="kb-thead kb-grid">
             <span>知识库信息</span>
-            <span>嵌入模型 &amp; Collection</span>
+            <span>嵌入模型</span>
+            <span>Collection</span>
             <span>创建与更新</span>
             <span class="kb-th-right">操作</span>
           </div>
@@ -353,10 +354,14 @@ function handleDocs(item: KbItem): void {
                 </div>
               </div>
 
-              <!-- 嵌入模型 & Collection -->
+              <!-- 嵌入模型 -->
               <div class="kb-tags">
-                <code class="kb-mono">Model: {{ k.embeddingModel }}</code>
-                <code class="kb-mono">Collection: {{ k.collectionName }}</code>
+                <code class="kb-mono">{{ k.embeddingModel }}</code>
+              </div>
+
+              <!-- Collection -->
+              <div class="kb-tags">
+                <code class="kb-mono">{{ k.collectionName }}</code>
               </div>
 
               <!-- 创建与更新 -->
@@ -610,7 +615,7 @@ function handleDocs(item: KbItem): void {
 /* ===== 12 栅格结构化表格 ===== */
 .kb-grid {
   display: grid;
-  grid-template-columns: minmax(0, 4.5fr) minmax(0, 3fr) minmax(0, 2.5fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 4fr) minmax(0, 2.2fr) minmax(0, 1.8fr) minmax(0, 2.2fr) minmax(0, 1.8fr);
   gap: 16px;
   align-items: center;
 }
@@ -779,7 +784,7 @@ function handleDocs(item: KbItem): void {
   background: var(--adm-green, #10b981);
 }
 
-/* --- 第二列：嵌入模型 & Collection 等宽胶囊 --- */
+/* --- 第二/三列：嵌入模型、Collection 等宽胶囊（各自独立一列） --- */
 .kb-tags {
   display: flex;
   flex-direction: column;
@@ -1005,6 +1010,10 @@ function handleDocs(item: KbItem): void {
   .kb-grid {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     row-gap: 12px;
+  }
+
+  .kb-grid .kb-info {
+    grid-column: 1 / -1;
   }
 
   .kb-grid .kb-people {

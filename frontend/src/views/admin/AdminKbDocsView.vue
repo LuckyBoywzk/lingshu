@@ -5,20 +5,26 @@
  * 路由 /admin/kb/:id/docs，由知识库列表页点击名称或「文档管理」进入；
  * 页头（新增文档）+ 单一主卡片（搜索 + 结构化列表 + 底部分页）。
  *
- * 当前列表为前端占位演示数据（含新增/重命名/删除的本地更新），
- * 后端文档接口就绪后，将 loadDocs 换成 GET /api/document/list
- * （Result<IPage<DocumentVO>>）并把 keyword/page/pageSize 转为请求参数。
+ * 数据来源：GET /api/knowledge/doc/list（服务端分页 + keyword 过滤，
+ * 按创建时间倒序；当前后端为全局查询，不做知识库维度过滤）。
+ * 新增 = 文件上传（DocCreateModal），删除 = DELETE /api/knowledge/doc/{id}。
  */
-import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AdminPageHead from './AdminPageHead.vue'
 import CommonPagination from '@/components/CommonPagination.vue'
-import DocCreateModal, { type DocCreatePayload } from './DocCreateModal.vue'
-import DocRenameModal from './DocRenameModal.vue'
+import CommonEmptyState from '@/components/CommonEmptyState.vue'
+import DocCreateModal from './DocCreateModal.vue'
 import DocDeleteModal from './DocDeleteModal.vue'
+import { deleteDocument, listDocuments, type DocumentStatus, type DocumentVO } from '@/api/document'
+import { ApiError } from '@/api/request'
 import { showToast } from '@/utils/toast'
 
 const route = useRoute()
+const router = useRouter()
+
+/** 路由 :id —— 新增文档上传的目标知识库 ID */
+const kbId = computed(() => String(route.params.id ?? ''))
 
 /** 知识库名称（列表页经 query 透传，缺失时用默认标题） */
 const kbName = computed(() => {
@@ -27,124 +33,164 @@ const kbName = computed(() => {
   return typeof value === 'string' && value ? value : ''
 })
 
-/** 当前页文档列表（本地占位数据） */
-interface DocItem {
-  id: string
-  name: string
-  tags: string[]
-  /** 占位数据直接用格式化好的时间串，接口接入后由后端字段转换 */
-  createTime: string
-  updateTime: string
-}
-
-const docList = ref<DocItem[]>([
-  { id: 'doc-1', name: '产品快速入门指南', tags: ['产品', '入门'], createTime: '2026-12-17 10:20', updateTime: '2026-12-17 14:32' },
-  { id: 'doc-2', name: 'API 接口参考手册', tags: ['开发', 'API'], createTime: '2026-12-16 09:12', updateTime: '2026-12-17 11:05' },
-  { id: 'doc-3', name: '常见问题 FAQ 汇总', tags: ['支持', 'FAQ'], createTime: '2026-12-15 16:47', updateTime: '2026-12-16 10:21' },
-  { id: 'doc-4', name: '数据安全与合规白皮书', tags: ['安全', '合规'], createTime: '2026-12-14 13:08', updateTime: '2026-12-15 18:40' },
-  { id: 'doc-5', name: '版本发布说明 v2.3', tags: ['发布'], createTime: '2026-12-13 11:30', updateTime: '2026-12-13 11:30' },
-  { id: 'doc-6', name: '用户协议与隐私政策', tags: ['法务', '合规'], createTime: '2026-12-11 15:02', updateTime: '2026-12-12 09:54' },
-  { id: 'doc-7', name: '私有化部署运维手册', tags: ['部署', '运维'], createTime: '2026-12-10 17:26', updateTime: '2026-12-11 08:19' },
-  { id: 'doc-8', name: '产品介绍与核心功能', tags: ['产品'], createTime: '2026-12-09 10:00', updateTime: '2026-12-10 16:44' },
-])
-
-/** 分页与搜索状态：搜索为前端实时过滤（占位数据），接口接入后转为服务端参数 */
-const page = ref(1)
-const pageSize = ref(5)
-const keyword = ref('')
-
 /** 搜索框 placeholder 与空态文案中的知识库名称兜底 */
 const kbDisplay = computed(() => kbName.value || '当前知识库')
 
-/** 按名称与标签实时过滤（输入即搜索，无防抖延迟） */
-const filteredList = computed(() => {
-  const kw = keyword.value.trim().toLowerCase()
-  if (!kw) return docList.value
-  return docList.value.filter(
-      (d) => d.name.toLowerCase().includes(kw) || d.tags.some((t) => t.toLowerCase().includes(kw)),
-  )
-})
+/** 当前页文档列表（服务端返回的 records） */
+const docList = ref<DocumentVO[]>([])
 
-/** 当前页切片数据（前端分页，接口接入后由服务端返回当前页记录） */
-const pageList = computed(() => {
-  const start = (page.value - 1) * pageSize.value
-  return filteredList.value.slice(start, start + pageSize.value)
-})
+/** 加载态与错误态：加载中显示骨架行，失败显示错误空态 */
+const loading = ref(false)
+const loadError = ref('')
 
-/** 关键词变化：重置回第 1 页 */
+/** 分页与搜索状态：keyword 变化防抖后由服务端过滤 */
+const page = ref(1)
+const pageSize = ref(5)
+const keyword = ref('')
+const total = ref(0)
+
+/** 拉取文档列表：失败时保留旧数据并 toast 提示，列表区显示错误空态 */
+async function loadDocs(): Promise<void> {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const result = await listDocuments({
+      current: page.value,
+      size: pageSize.value,
+      keyword: keyword.value.trim(),
+    })
+    docList.value = result.records ?? []
+    total.value = result.total ?? 0
+  } catch (err) {
+    loadError.value = err instanceof ApiError ? err.message : '文档列表加载失败'
+    showToast(loadError.value, 'error')
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(loadDocs)
+
+/** 搜索关键词防抖（400ms）触发服务端过滤，重置回第 1 页 */
+let searchTimer: ReturnType<typeof setTimeout> | null = null
 watch(keyword, () => {
-  page.value = 1
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadDocs()
+  }, 400)
 })
 
-/** 搜索按钮触发：给出结果数反馈（与知识库列表页口径一致） */
+/** 页码 / 条数变化：重新拉取（条数切换由分页组件重置回第 1 页） */
+watch([page, pageSize], loadDocs)
+
+/** 搜索按钮触发（Enter）：跳过防抖立即搜索 */
 function handleSearch(): void {
-  showToast(filteredList.value.length ? `找到 ${filteredList.value.length} 篇匹配文档` : '未找到匹配文档')
+  if (searchTimer) clearTimeout(searchTimer)
+  page.value = 1
+  loadDocs()
 }
 
 /** 清空搜索：还原完整列表 */
 function clearSearch(): void {
+  if (!keyword.value) return
+  if (searchTimer) clearTimeout(searchTimer)
   keyword.value = ''
+  page.value = 1
+  loadDocs()
 }
 
-/** 格式化当前时间：占位数据创建/更新时间使用 */
-function nowStr(): string {
-  const d = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+/** 加载失败后的重试 */
+function retryLoad(): void {
+  loadDocs()
 }
 
-/** 新增文档弹窗显隐 */
-const createOpen = ref(false)
-
-/** 创建成功：本地插入到列表最前（按创建时间倒序口径）并提示 */
-function handleCreated(payload: DocCreatePayload): void {
-  docList.value.unshift({
-    id: `doc-${Date.now()}`,
-    name: payload.name,
-    tags: payload.tags,
-    createTime: nowStr(),
-    updateTime: nowStr(),
-  })
-  createOpen.value = false
-  showToast('文档创建成功')
+/** 返回知识库列表页 */
+function backToKbList(): void {
+  router.push('/admin/kb')
 }
 
-/** 重命名 / 删除弹窗显隐与目标条目 */
-const renameOpen = ref(false)
+/* ===== 列表行元信息展示 ===== */
+
+const STATUS_MAP: Record<DocumentStatus, { text: string; cls: string }> = {
+  pending: { text: '待处理', cls: 'st-pending' },
+  processing: { text: '处理中', cls: 'st-processing' },
+  completed: { text: '已完成', cls: 'st-completed' },
+  failed: { text: '失败', cls: 'st-failed' },
+}
+
+function statusInfo(status: DocumentStatus | string): { text: string; cls: string } {
+  return STATUS_MAP[status as DocumentStatus] ?? { text: String(status), cls: 'st-pending' }
+}
+
+/** 字节转可读大小 */
+function formatSize(bytes: number | null): string {
+  if (bytes == null) return '-'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`
+}
+
+/** 文件类型徽章文案（统一大写显示） */
+function typeLabel(fileType: string): string {
+  return (fileType || 'doc').toUpperCase()
+}
+
+/* ===== 分块 ===== */
+
+/**
+ * 分块 / 重新分块：后端分块处理接口尚未提供，当前以浮动提示占位。
+ * 接入点预留：POST /api/knowledge/doc/{id}/chunk（触发重新解析、分块与向量化），
+ * 接入后在此调用接口并刷新列表。
+ */
+function handleChunk(doc: DocumentVO): void {
+  const action = doc.chunkCount ? '重新分块' : '分块'
+  showToast(`「${doc.name}」${action}功能待后端接口接入`)
+}
+
+/* ===== 删除 ===== */
+
+/** 删除弹窗显隐与目标条目 */
 const deleteOpen = ref(false)
-const activeDoc = ref<DocItem | null>(null)
+const activeDoc = ref<DocumentVO | null>(null)
 
-function handleRename(doc: DocItem): void {
-  activeDoc.value = doc
-  renameOpen.value = true
-}
+const deleting = ref(false)
 
-/** 重命名成功：本地更新标题与更新时间 */
-function handleRenamed(newName: string): void {
-  if (activeDoc.value) {
-    const target = docList.value.find((d) => d.id === activeDoc.value?.id)
-    if (target) {
-      target.name = newName
-      target.updateTime = nowStr()
-    }
-  }
-  renameOpen.value = false
-  showToast('文档重命名成功')
-}
-
-function handleDelete(doc: DocItem): void {
+function handleDelete(doc: DocumentVO): void {
   activeDoc.value = doc
   deleteOpen.value = true
 }
 
-/** 删除成功：本地移除；当前页删空且不在第 1 页时回退一页 */
-function handleDeleted(): void {
-  if (activeDoc.value) {
-    docList.value = docList.value.filter((d) => d.id !== activeDoc.value?.id)
+/** 删除成功：服务端删除完成后刷新列表；当前页删空且不在第 1 页时回退一页 */
+async function handleDeleted(): Promise<void> {
+  if (!activeDoc.value) return
+  if (deleting.value) return
+  deleting.value = true
+  try {
+    await deleteDocument(activeDoc.value.id)
+    deleteOpen.value = false
+    showToast('文档删除成功')
+    if (docList.value.length === 1 && page.value > 1) {
+      page.value -= 1
+    } else {
+      loadDocs()
+    }
+  } catch (err) {
+    showToast(err instanceof ApiError ? err.message : '文档删除失败，请稍后重试', 'error')
+  } finally {
+    deleting.value = false
   }
-  deleteOpen.value = false
-  showToast('文档删除成功')
-  if (pageList.value.length === 0 && page.value > 1) page.value -= 1
+}
+
+/* ===== 新增文档 ===== */
+
+/** 新增文档弹窗显隐 */
+const createOpen = ref(false)
+
+/** 上传成功：回到第 1 页刷新（列表按创建时间倒序，新文档在最前） */
+function handleCreated(): void {
+  page.value = 1
+  loadDocs()
 }
 </script>
 
@@ -152,6 +198,13 @@ function handleDeleted(): void {
   <div class="adm-page">
     <!-- 顶部标题区 -->
     <AdminPageHead title="文档管理" :desc="`管理「${kbDisplay}」下的文档，内容将用于对话检索`">
+      <button class="adm-btn adm-btn-ghost" type="button" @click="backToKbList">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 12H5" />
+          <path d="M12 19l-7-7 7-7" />
+        </svg>
+        返回知识库
+      </button>
       <button class="adm-btn adm-btn-primary" type="button" @click="createOpen = true">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <line x1="12" y1="5" x2="12" y2="19" />
@@ -175,8 +228,8 @@ function handleDeleted(): void {
                 v-model="keyword"
                 class="docs-search-input"
                 type="text"
-                placeholder="搜索文档名称或标签..."
-                aria-label="搜索文档名称或标签"
+                placeholder="搜索文档名称..."
+                aria-label="搜索文档名称"
                 @keydown.enter="handleSearch"
             />
             <button v-if="keyword" class="docs-search-clear" type="button" title="清空搜索" aria-label="清空搜索" @click="clearSearch">
@@ -189,15 +242,17 @@ function handleDeleted(): void {
         </div>
 
         <!-- 列表视图：12 栅格结构化表格 -->
-        <template v-if="pageList.length">
+        <template v-if="!loading && !loadError && docList.length">
           <div class="docs-thead docs-grid">
             <span>文档信息</span>
+            <span>分块</span>
+            <span>状态</span>
             <span>创建与更新</span>
             <span class="docs-th-right">操作</span>
           </div>
 
           <ul class="docs-list">
-            <li v-for="(d, index) in pageList" :key="d.id || `doc-${index}`" class="docs-row docs-grid">
+            <li v-for="(d, index) in docList" :key="d.id || `doc-${index}`" class="docs-row docs-grid">
               <!-- 文档信息 -->
               <div class="docs-info">
                 <span class="docs-icon" aria-hidden="true">
@@ -209,11 +264,38 @@ function handleDeleted(): void {
                   </svg>
                 </span>
                 <div class="docs-info-text">
-                  <p class="docs-name">{{ d.name }}</p>
-                  <div v-if="d.tags.length" class="docs-tags">
-                    <span v-for="tag in d.tags" :key="tag" class="docs-tag">{{ tag }}</span>
+                  <p class="docs-name" :title="d.name">{{ d.name }}</p>
+                  <div class="docs-meta">
+                    <span class="docs-tag">{{ typeLabel(d.fileType) }}</span>
+                    <span class="docs-meta-item">{{ formatSize(d.fileSize) }}</span>
                   </div>
                 </div>
+              </div>
+
+              <!-- 分块：独立的分块区块（仅展示分块数，分块操作入口在右侧操作列） -->
+              <div class="docs-chunk">
+                <span class="docs-chunk-count">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7.5" height="7.5" rx="1.5" />
+                    <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" />
+                    <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" />
+                    <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" />
+                  </svg>
+                  {{ d.chunkCount != null ? `${d.chunkCount} 分块` : '未分块' }}
+                </span>
+              </div>
+
+              <!-- 状态：独立的状态区块（彩色圆点标识状态类型） -->
+              <div class="docs-status-col">
+                <span
+                    class="docs-status"
+                    :class="statusInfo(d.status).cls"
+                    :title="d.status === 'failed' && d.errorMsg ? d.errorMsg : undefined"
+                >
+                  <i v-if="d.status === 'processing'" class="docs-status-spin" aria-hidden="true"></i>
+                  <i v-else class="docs-status-dot" aria-hidden="true"></i>
+                  {{ statusInfo(d.status).text }}
+                </span>
               </div>
 
               <!-- 创建与更新 -->
@@ -222,11 +304,20 @@ function handleDeleted(): void {
                 <p>更新于 {{ d.updateTime }}</p>
               </div>
 
-              <!-- 操作区 -->
+              <!-- 操作区：分块 / 删除（轻量图标按钮，与整体规范一致） -->
               <div class="docs-actions">
-                <button class="docs-icon-btn" type="button" title="重命名" aria-label="重命名" @click="handleRename(d)">
+                <button
+                    class="docs-icon-btn docs-icon-primary"
+                    type="button"
+                    :title="d.chunkCount ? '重新分块' : '分块'"
+                    :aria-label="d.chunkCount ? '重新分块' : '分块'"
+                    @click="handleChunk(d)"
+                >
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                    <rect x="3" y="3" width="7.5" height="7.5" rx="1.5" />
+                    <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" />
+                    <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" />
+                    <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" />
                   </svg>
                 </button>
                 <button class="docs-icon-btn docs-icon-danger" type="button" title="删除" aria-label="删除" @click="handleDelete(d)">
@@ -241,42 +332,53 @@ function handleDeleted(): void {
           </ul>
         </template>
 
-        <!-- 搜索无结果空态：引导清空搜索 -->
-        <div v-else-if="keyword.trim()" class="docs-empty" role="status">
-          <p class="docs-empty-title">未找到与「{{ keyword.trim() }}」匹配的文档</p>
-          <button class="adm-btn adm-btn-ghost" type="button" @click="clearSearch">清空搜索</button>
+        <!-- 加载中：骨架行 -->
+        <div v-else-if="loading" class="docs-empty" role="status" aria-label="加载中">
+          <span class="docs-loading-spinner" aria-hidden="true"></span>
+          <p class="docs-empty-title">正在加载文档列表…</p>
         </div>
+
+        <!-- 加载失败：错误空态引导重试 -->
+        <div v-else-if="loadError" class="docs-empty" role="alert">
+          <p class="docs-empty-title">文档列表加载失败：{{ loadError }}</p>
+          <button class="adm-btn adm-btn-ghost" type="button" @click="retryLoad">重新加载</button>
+        </div>
+
+        <!-- 搜索无结果空态：引导清空搜索 -->
+        <CommonEmptyState
+            v-else-if="keyword.trim()"
+            type="search"
+            title="未找到匹配的文档"
+            :description="`没有与「${keyword.trim()}」匹配的文档，换个关键词或清空搜索试试`"
+        >
+          <button class="adm-btn adm-btn-ghost" type="button" @click="clearSearch">清空搜索</button>
+        </CommonEmptyState>
 
         <!-- 无文档空态 -->
-        <div v-else class="docs-empty" role="status">
-          <p class="docs-empty-title">「{{ kbDisplay }}」还没有文档</p>
-          <button class="adm-btn adm-btn-primary" type="button" @click="createOpen = true">新增文档</button>
-        </div>
+        <CommonEmptyState
+            v-else
+            title="还没有文档"
+            :description="`「${kbDisplay}」暂无文档，点击右上角「新增文档」上传第一份文件，内容将用于对话检索`"
+        />
 
-        <!-- 底部分页栏 -->
+        <!-- 底部分页栏：total 为服务端总数 -->
         <CommonPagination
             v-model:page="page"
             v-model:page-size="pageSize"
-            :total="filteredList.length"
+            :total="total"
             :show-jumper="false"
         />
       </article>
     </div>
 
-    <!-- 新增文档弹窗 -->
-    <DocCreateModal v-model:open="createOpen" @success="handleCreated" />
-
-    <!-- 重命名文档弹窗 -->
-    <DocRenameModal
-        v-model:open="renameOpen"
-        :current-name="activeDoc?.name ?? ''"
-        @success="handleRenamed"
-    />
+    <!-- 新增文档弹窗（文件上传） -->
+    <DocCreateModal v-model:open="createOpen" :kb-id="kbId" @success="handleCreated" />
 
     <!-- 删除文档确认弹窗 -->
     <DocDeleteModal
         v-model:open="deleteOpen"
         :doc-name="activeDoc?.name ?? ''"
+        :loading="deleting"
         @success="handleDeleted"
     />
   </div>
@@ -367,7 +469,7 @@ function handleDeleted(): void {
 /* ===== 12 栅格结构化表格 ===== */
 .docs-grid {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 4fr) minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 2.9fr) minmax(0, 1.5fr);
   gap: 16px;
   align-items: center;
 }
@@ -435,8 +537,10 @@ function handleDeleted(): void {
   white-space: nowrap;
 }
 
-.docs-tags {
+/* 名称下方真实元信息行：类型徽章 + 大小（分块数与状态已拆分为独立列） */
+.docs-meta {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
@@ -449,6 +553,117 @@ function handleDeleted(): void {
   color: var(--adm-primary-deep, #4f46e5);
   font-size: 12px;
   white-space: nowrap;
+}
+
+.docs-meta-item {
+  font-size: 12px;
+  color: var(--adm-text-2, #64748b);
+  white-space: nowrap;
+}
+
+/* --- 第二列：分块区块（仅分块数，操作入口在右侧操作列） --- */
+.docs-chunk {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.docs-chunk-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.docs-chunk-count svg {
+  display: block;
+  flex: none;
+}
+
+/* --- 第三列：状态区块 --- */
+.docs-status-col {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* 处理状态 chip：软色底 + 同系深色文字，与项目状态标签规范一致 */
+.docs-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.st-pending {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.st-processing {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.st-completed {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.st-failed {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+/* 状态圆点：颜色随状态类型变化，直观标识当前处理状态 */
+.docs-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.st-pending .docs-status-dot {
+  background: #94a3b8;
+}
+
+.st-completed .docs-status-dot {
+  background: #10b981;
+}
+
+.st-failed .docs-status-dot {
+  background: #ef4444;
+}
+
+/* 处理中状态的旋转小圆点 */
+.docs-status-spin {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid rgba(37, 99, 235, 0.3);
+  border-top-color: #2563eb;
+  animation: docs-spin 0.8s linear infinite;
+}
+
+@keyframes docs-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* --- 第二列：创建与更新 --- */
@@ -496,7 +711,13 @@ function handleDeleted(): void {
   color: #dc2626;
 }
 
-/* ===== 空状态 ===== */
+/* 分块操作：轻量图标按钮同规格，悬停用主色反馈与删除的红色区分 */
+.docs-icon-primary:hover {
+  background: var(--adm-primary-soft, #eef2ff);
+  color: var(--adm-primary-deep, #4f46e5);
+}
+
+/* ===== 空状态 / 加载态 ===== */
 .docs-empty {
   display: flex;
   flex-direction: column;
@@ -512,11 +733,28 @@ function handleDeleted(): void {
   color: var(--adm-text-2, #64748b);
 }
 
+.docs-loading-spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 3px solid var(--adm-primary-soft, #eef2ff);
+  border-top-color: var(--adm-primary, #6366f1);
+  animation: docs-spin 0.8s linear infinite;
+}
+
 /* ===== 窄屏适配 ===== */
 @media (max-width: 1100px) {
   .docs-grid {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     row-gap: 12px;
+  }
+
+  .docs-grid .docs-info {
+    grid-column: 1 / -1;
+  }
+
+  .docs-grid .docs-time {
+    grid-column: 1;
   }
 
   .docs-grid .docs-actions {
@@ -548,8 +786,11 @@ function handleDeleted(): void {
   .docs-row,
   .docs-icon-btn,
   .docs-search,
-  .docs-search-clear {
+  .docs-search-clear,
+  .docs-status-spin,
+  .docs-loading-spinner {
     transition: none !important;
+    animation: none !important;
   }
 }
 </style>

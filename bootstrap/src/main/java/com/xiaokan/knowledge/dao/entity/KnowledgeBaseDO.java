@@ -1,13 +1,23 @@
 package com.xiaokan.knowledge.dao.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * 构造器说明：@Data @Builder 组合下 Lombok 不再生成无参构造器，
+ * 而 MyBatis-Plus 的实体实例化路径（select 映射、@TableLogic+fill 触发的实体删除、
+ * MetaObjectHandler 填充）都依赖公共无参构造器，因此必须显式补齐；
+ * @AllArgsConstructor 供 @Builder 复用，builder() 用法不受影响。
+ */
 @Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 @TableName("t_knowledge_base")
 public class KnowledgeBaseDO {
 
