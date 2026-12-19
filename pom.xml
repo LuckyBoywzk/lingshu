@@ -34,36 +34,7 @@
     </scm>
     <properties>
         <java.version>21</java.version>
-        <!-- 统一 OkHttp/Okio 版本：rocketmq-client 5.3.2 传递依赖 okhttp-jvm 5.3.2（OkHttp 5 改了坐标名，与 okhttp 4.x 不视为冲突会同时进 classpath 导致混装），
-             llm-client 与 OTel 链路必须使用同一版本；okio 3.4.0 会被 rocketmq-common 就近仲裁胜出，需 pin 到 okhttp 5.3.2 要求的 3.16.4 -->
-        <okhttp.version>5.3.2</okhttp.version>
-        <okio.version>3.16.4</okio.version>
     </properties>
-
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>com.squareup.okhttp3</groupId>
-                <artifactId>okhttp</artifactId>
-                <version>${okhttp.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.squareup.okhttp3</groupId>
-                <artifactId>okhttp-jvm</artifactId>
-                <version>${okhttp.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.squareup.okio</groupId>
-                <artifactId>okio</artifactId>
-                <version>${okio.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.squareup.okio</groupId>
-                <artifactId>okio-jvm</artifactId>
-                <version>${okio.version}</version>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
 
     <dependencies>
         <!-- lombok -->
