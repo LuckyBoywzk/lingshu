@@ -30,9 +30,9 @@ const MAX_FILE_SIZE = 50 * 1024 * 1024
 const fileInput = ref<HTMLInputElement | null>(null)
 const form = reactive({
   file: null as File | null,
-  chunkSize: 500,
-  overlap: 50,
-  tolerance: 20,
+  chunkSize: 1024,
+  overlap: 128,
+  tolerance: 3,
 })
 
 const submitting = ref(false)
@@ -122,7 +122,7 @@ async function handleCreate(): Promise<void> {
   const configError
       = validateRange('块大小', form.chunkSize, 100, 4096)
         ?? validateRange('重叠度', form.overlap, 0, 1024)
-        ?? validateRange('可容忍度', form.tolerance, 0, 1024)
+        ?? validateRange('可容忍倍数', form.tolerance, 1, 8)
   if (configError) {
     showToast(configError, 'error')
     return
@@ -243,19 +243,19 @@ async function handleCreate(): Promise<void> {
                 />
               </div>
               <div class="kb-field">
-                <label for="doc-create-tolerance">可容忍度</label>
+                <label for="doc-create-tolerance">可容忍倍数</label>
                 <input
                     id="doc-create-tolerance"
                     v-model.number="form.tolerance"
                     type="number"
                     class="adm-input"
-                    min="0"
-                    max="1024"
+                    min="1"
+                    max="8"
                     :disabled="submitting"
                 />
               </div>
             </div>
-            <p class="kb-field-hint">分块参数控制文档切分粒度，默认值来自系统配置</p>
+            <p class="kb-field-hint">分块参数控制文档切分粒度，可容忍倍数 × 块大小 = 最大容忍度（超出按块大小强制切分），默认值来自系统配置</p>
 
             <div class="kb-modal-actions">
               <button class="adm-btn adm-btn-ghost" type="button" :disabled="submitting" @click="close">取消</button>

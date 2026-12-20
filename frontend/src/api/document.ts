@@ -11,8 +11,10 @@ export interface ChunkConfig {
     chunkSize: number
     /** 重叠度 */
     overlap: number
-    /** 可容忍度 */
+    /** 可容忍倍数：最大容忍度 = chunkSize × tolerance */
     tolerance: number
+    /** 表格每块数据行上限（仅 chunk-config 接口返回） */
+    rowsPerChunk?: number
 }
 
 /** 文档状态，与后端 ChunkStatus 枚举对齐 */

@@ -21,7 +21,12 @@ public class ChunkConfigVO {
     private Integer overlap;
 
     /**
-     * 可容忍度
+     * 可容忍倍数：最大容忍度 = chunkSize × tolerance
      */
     private Integer tolerance;
+
+    /**
+     * 表格类每块包含的数据行上限
+     */
+    private Integer rowsPerChunk;
 }

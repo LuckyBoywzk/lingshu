@@ -47,4 +47,19 @@ public enum FileType {
     public static FileType fromMimeType(String mimeType) {
         return MIME_TYPE_MAP.get(mimeType);
     }
+
+    /**
+     * 根据入库存储的类型标识（{@link #value}，如 "pdf"）解析文件类型，未知返回 null
+     */
+    public static FileType fromValue(String value) {
+        if (value == null) {
+            return null;
+        }
+        for (FileType type : values()) {
+            if (type.value.equals(value)) {
+                return type;
+            }
+        }
+        return null;
+    }
 }

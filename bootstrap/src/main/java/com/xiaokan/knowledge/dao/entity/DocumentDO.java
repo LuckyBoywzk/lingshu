@@ -53,8 +53,8 @@ public class DocumentDO {
     private Long fileSize;
 
     /**
-     * 分块配置（jsonb 原文：{"chunkSize":500,"overlap":50,"tolerance":20}，
-     * 分块处理时按需解析，避免 JSON TypeHandler 与构造器自动映射的类型问题）
+     * 分块配置（jsonb 原文：{"chunkSize":块大小,"overlap":重叠度,"tolerance":可容忍倍数}，
+     * 最大容忍度 = chunkSize × tolerance，分块处理时按需解析，避免 JSON TypeHandler 与构造器自动映射的类型问题）
      */
     private String chunkConfig;
 

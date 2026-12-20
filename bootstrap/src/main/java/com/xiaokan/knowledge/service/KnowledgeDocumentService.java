@@ -25,6 +25,13 @@ public interface KnowledgeDocumentService {
     void startChunk(String docId);
 
     /**
+     * 消费者开始分块处理
+     *
+      * @param docId 文档id
+     */
+    void executeChunk(String docId);
+
+    /**
      * 获取知识库文档分页列表
      *
      * @param request 请求参数

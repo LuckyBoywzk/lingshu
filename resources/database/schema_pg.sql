@@ -136,7 +136,7 @@ COMMENT ON COLUMN "t_document".name             IS '文件名';
 COMMENT ON COLUMN "t_document".storage_key      IS '存储对象 key（对象存储中的唯一标识）';
 COMMENT ON COLUMN "t_document".file_type        IS '文件类型(pdf/md/txt/docx/xlsx/csv)';
 COMMENT ON COLUMN "t_document".file_size        IS '文件大小（字节）';
-COMMENT ON COLUMN "t_document".chunk_config     IS '分块配置 {"size":块大小,"overlap":重叠度,"tolerance":可容忍度}（上传时可覆盖默认值）';
+COMMENT ON COLUMN "t_document".chunk_config     IS '分块配置 {"chunkSize":块大小,"overlap":重叠度,"tolerance":可容忍倍数}（上传时可覆盖默认值，最大容忍度=chunkSize×tolerance）';
 COMMENT ON COLUMN "t_document".chunk_count      IS '分块数量（分块完成后回填）';
 COMMENT ON COLUMN "t_document".status           IS '处理状态(pending/processing/completed/failed)';
 COMMENT ON COLUMN "t_document".error_msg        IS '失败原因';
@@ -153,6 +153,7 @@ CREATE TABLE "t_document_chunk" (
     knowledge_base_id VARCHAR(32) NOT NULL,
     chunk_index       INT         NOT NULL,
     content           TEXT        NOT NULL,
+    embedding_text    TEXT,
     token_count       INT,
     create_time       TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted           INT         NOT NULL DEFAULT 0
@@ -162,7 +163,8 @@ COMMENT ON COLUMN "t_document_chunk".id               IS '主键ID（雪花算�
 COMMENT ON COLUMN "t_document_chunk".document_id      IS '所属文档ID';
 COMMENT ON COLUMN "t_document_chunk".knowledge_base_id IS '冗余知识库ID（检索/清理免join）';
 COMMENT ON COLUMN "t_document_chunk".chunk_index      IS '块在文档内的序号（从0开始，保序）';
-COMMENT ON COLUMN "t_document_chunk".content          IS '块文本';
+COMMENT ON COLUMN "t_document_chunk".content          IS '块文本（文档原貌展示文本）';
+COMMENT ON COLUMN "t_document_chunk".embedding_text   IS '向量文本（章节前缀+检索正文，与展示文本不同，重建向量取此列）';
 COMMENT ON COLUMN "t_document_chunk".token_count      IS '块token数';
 COMMENT ON COLUMN "t_document_chunk".create_time      IS '创建时间';
 COMMENT ON COLUMN "t_document_chunk".deleted          IS '删除标志';

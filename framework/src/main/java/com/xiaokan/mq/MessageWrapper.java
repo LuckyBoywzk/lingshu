@@ -12,6 +12,6 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class MessageWrapper {
-    private String message;
+public class MessageWrapper<T> {
+    private T data;
 }

@@ -20,7 +20,12 @@ public class KnowledgeProperties {
     private Integer overlap;
 
     /**
-     * 默认可容忍度
+     * 默认可容忍倍数：最大容忍度 = chunkSize × tolerance，单个结构超此上限时按 chunkSize 强制切分
      */
     private Integer tolerance;
+
+    /**
+     * 表格类每块包含的数据行上限
+     */
+    private Integer rowsPerChunk;
 }

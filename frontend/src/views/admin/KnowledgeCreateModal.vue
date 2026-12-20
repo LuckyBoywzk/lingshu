@@ -12,11 +12,12 @@ import { ApiError } from '@/api/request.ts'
 import { showToast } from '@/utils/toast'
 import CommonSelect from '@/components/CommonSelect.vue'
 
-/** 可选嵌入模型（与向量服务支持的模型清单一致） */
+/** 可选嵌入模型（与向量服务支持的模型清单一致；disabled 为暂不可用的遗留选项） */
 const modelOptions = [
-  { value: 'text-embedding-ada-002', label: 'text-embedding-ada-002' },
-  { value: 'text-embedding-3-small', label: 'text-embedding-3-small' },
-  { value: 'text-embedding-3-large', label: 'text-embedding-3-large' },
+  { value: 'qwen3.7-text-embedding', label: 'qwen3.7-text-embedding' },
+  { value: 'text-embedding-ada-002', label: 'text-embedding-ada-002（暂不可用）', disabled: true },
+  { value: 'text-embedding-3-small', label: 'text-embedding-3-small（暂不可用）', disabled: true },
+  { value: 'text-embedding-3-large', label: 'text-embedding-3-large（暂不可用）', disabled: true },
 ]
 
 const props = defineProps<{ open: boolean }>()

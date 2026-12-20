@@ -33,6 +33,7 @@ public class KnowledgeDocumentController {
                 .chunkSize(knowledgeProperties.getChunkSize())
                 .overlap(knowledgeProperties.getOverlap())
                 .tolerance(knowledgeProperties.getTolerance())
+                .rowsPerChunk(knowledgeProperties.getRowsPerChunk())
                 .build());
     }
 

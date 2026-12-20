@@ -16,6 +16,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 export interface SelectOption {
   value: string
   label: string
+  /** 禁用项：置灰展示、不可选中，键盘导航自动跳过 */
+  disabled?: boolean
 }
 
 const props = defineProps<{
@@ -52,9 +54,9 @@ const activeOptionId = computed(() =>
 function openList(): void {
   if (props.disabled || open.value) return
   open.value = true
-  // 打开时高亮当前选中项，无选中则停在第一项
+  // 打开时高亮当前选中项，无选中则停在第一个可用项
   const current = props.options.findIndex((o) => o.value === props.modelValue)
-  activeIndex.value = current >= 0 ? current : 0
+  activeIndex.value = current >= 0 ? current : firstEnabledIndex()
 }
 
 /** 关闭下拉；refocus 为 false 时不回收焦点（如点击外部、Tab 移出场景） */
@@ -71,14 +73,28 @@ function toggle(): void {
 }
 
 function select(option: SelectOption): void {
+  if (option.disabled) return
   emit('update:modelValue', option.value)
   close()
+}
+
+function firstEnabledIndex(): number {
+  const index = props.options.findIndex((o) => !o.disabled)
+  return index >= 0 ? index : -1
 }
 
 function move(delta: number): void {
   const count = props.options.length
   if (!count) return
-  activeIndex.value = (activeIndex.value + delta + count) % count
+  // 跳过禁用项；全部禁用时停在原地
+  let index = activeIndex.value
+  for (let i = 0; i < count; i++) {
+    index = (index + delta + count) % count
+    if (!props.options[index]?.disabled) {
+      activeIndex.value = index
+      return
+    }
+  }
 }
 
 function onTriggerKeydown(e: KeyboardEvent): void {
@@ -173,10 +189,11 @@ onBeforeUnmount(() => {
             :id="`${listboxId}-option-${index}`"
             :key="option.value"
             class="cselect-option"
-            :class="{ 'is-active': index === activeIndex, 'is-selected': option.value === modelValue }"
+            :class="{ 'is-active': index === activeIndex, 'is-selected': option.value === modelValue, 'is-disabled': option.disabled }"
             role="option"
             :aria-selected="option.value === modelValue"
-            @pointerenter="activeIndex = index"
+            :aria-disabled="option.disabled || undefined"
+            @pointerenter="!option.disabled && (activeIndex = index)"
             @click="select(option)"
         >
           <span class="cselect-option-label">{{ option.label }}</span>
@@ -294,6 +311,16 @@ onBeforeUnmount(() => {
 
 .cselect-option.is-active {
   background: #f1f5f9;
+}
+
+/* 禁用项：置灰、不可点 */
+.cselect-option.is-disabled {
+  color: var(--adm-text-3, #94a3b8);
+  cursor: not-allowed;
+}
+
+.cselect-option.is-disabled.is-active {
+  background: transparent;
 }
 
 .cselect-option.is-selected {

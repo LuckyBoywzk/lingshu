@@ -13,6 +13,8 @@ import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.io.IOException;
@@ -26,6 +28,10 @@ import java.util.UUID;
 public class DefaultFileStorageService implements FileStorageService {
 
     private final S3Client s3Client;
+
+    @org.springframework.beans.factory.annotation.Value("${rustfs.url}")
+    private String rustfsUrl;
+
     @Override
     public void createBucket(String bucketName) {
         try {
@@ -64,6 +70,54 @@ public class DefaultFileStorageService implements FileStorageService {
                 }
             }
         }
+    }
+
+    @Override
+    public void uploadBytes(byte[] data, String key, String contentType, String bucketName) {
+        Path tempFile = null;
+        try {
+            tempFile = Files.createTempFile("rag-bytes-", ".bin");
+            Files.write(tempFile, data);
+            s3Client.putObject(
+                    PutObjectRequest.builder()
+                            .bucket(bucketName)
+                            .key(key)
+                            .contentType(contentType)
+                            .build(),
+                    tempFile
+            );
+        } catch (IOException | AwsServiceException | SdkClientException e) {
+            log.error("字节上传失败, key: {}, 原因: {}", key, e.getMessage());
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), e.getMessage());
+        } finally {
+            if (tempFile != null) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException ignored) {
+                }
+            }
+        }
+    }
+
+    @Override
+    public byte[] download(String storageKey, String bucketName) {
+        try {
+            return s3Client.getObjectAsBytes(GetObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(storageKey)
+                    .build()).asByteArray();
+        } catch (NoSuchKeyException e) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "存储对象不存在: " + storageKey);
+        } catch (AwsServiceException | SdkClientException e) {
+            log.error("文件下载失败, key: {}, 原因: {}", storageKey, e.getMessage());
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), e.getMessage());
+        }
+    }
+
+    @Override
+    public String getPublicUrl(String bucketName, String key) {
+        String base = rustfsUrl.endsWith("/") ? rustfsUrl.substring(0, rustfsUrl.length() - 1) : rustfsUrl;
+        return base + "/" + bucketName + "/" + key;
     }
 
     @Override
