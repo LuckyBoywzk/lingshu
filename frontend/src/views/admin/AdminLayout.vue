@@ -130,7 +130,7 @@ function isActive(item: MenuItem): boolean {
 
 /**
  * 面包屑层级：随路由实时推导（computed 依赖 route，跳转即刷新）。
- * 结构：控制台（根）→ 一级菜单 → 当前页（路由 meta.title）。
+ * 结构：控制台（根）→ 一级菜单 → 上级路由链（由 meta.parent 命名路由逐级推导）→ 当前页。
  * 末级为当前页不可点，其余层级均可点击跳转。
  */
 const breadcrumbs = computed(() => {
@@ -141,9 +141,21 @@ const breadcrumbs = computed(() => {
   const current = menu.find((m) => m.path !== '/admin' && route.path.startsWith(m.path))
   if (current) items.push({ label: current.title, path: current.path })
 
-  // 当前页层级：路由 meta.title 与一级菜单同名时不重复追加
+  // 上级路由链：从当前路由的 meta.parent 命名路由向上逐级解析，
+  // 与末级同名的层级不重复追加（父路由 name 在 router 配置中声明）
+  let parentName = typeof route.meta?.parent === 'string' ? route.meta.parent : ''
+  while (parentName) {
+    const resolved = router.resolve({ name: parentName, params: route.params })
+    const title = typeof resolved.meta?.title === 'string' ? resolved.meta.title : ''
+    const lastLabel = items[items.length - 1]?.label ?? ''
+    if (title && title !== lastLabel) items.push({ label: title, path: resolved.path })
+    parentName = typeof resolved.meta?.parent === 'string' ? resolved.meta.parent : ''
+  }
+
+  // 当前页层级：路由 meta.title 与末级同名时不重复追加
   const pageTitle = typeof route.meta?.title === 'string' ? route.meta.title : ''
-  if (pageTitle && pageTitle !== current?.title) {
+  const lastLabel = items[items.length - 1]?.label ?? ''
+  if (pageTitle && pageTitle !== lastLabel) {
     items.push({ label: pageTitle, path: route.path })
   }
   return items

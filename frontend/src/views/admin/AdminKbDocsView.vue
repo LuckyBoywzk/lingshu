@@ -5,10 +5,11 @@
  * 路由 /admin/kb/:id/docs，由知识库列表页点击名称或「文档管理」进入；
  * 页头（新增文档）+ 单一主卡片（搜索 + 结构化列表 + 底部分页）。
  *
- * 数据来源：GET /api/knowledge/doc/list（服务端分页 + keyword 过滤，
- * 按创建时间倒序；当前后端为全局查询，不做知识库维度过滤）。
+ * 数据来源：GET /api/knowledge/doc/list/{kbId}（服务端分页 + keyword 过滤，
+ * 按创建时间倒序，仅返回当前知识库下的文档）。
  * 新增 = 文件上传（DocCreateModal），分块 = POST /api/knowledge/doc/startChunk/{id}（异步），
- * 删除 = DELETE /api/knowledge/doc/{id}。
+ * 删除 = DELETE /api/knowledge/doc/{id}；
+ * 点击文档标题进入分块列表页（AdminKbChunksView，/admin/kb/:id/docs/:docId）。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -55,7 +56,7 @@ async function loadDocs(): Promise<void> {
   loading.value = true
   loadError.value = ''
   try {
-    const result = await listDocuments({
+    const result = await listDocuments(kbId.value, {
       current: page.value,
       size: pageSize.value,
       keyword: keyword.value.trim(),
@@ -109,6 +110,14 @@ function retryLoad(): void {
 /** 返回知识库列表页 */
 function backToKbList(): void {
   router.push('/admin/kb')
+}
+
+/** 点击文档标题：进入该文档的分块列表页（文档名与知识库名经 query 透传） */
+function openChunks(doc: DocumentVO): void {
+  router.push({
+    path: `/admin/kb/${kbId.value}/docs/${doc.id}`,
+    query: { name: doc.name, kb: kbName.value || undefined },
+  })
 }
 
 /* ===== 列表行元信息展示 ===== */
@@ -277,7 +286,7 @@ function handleCreated(): void {
                   </svg>
                 </span>
                 <div class="docs-info-text">
-                  <p class="docs-name" :title="d.name">{{ d.name }}</p>
+                  <p class="docs-name docs-name-link" :title="d.name" @click="openChunks(d)">{{ d.name }}</p>
                   <div class="docs-meta">
                     <span class="docs-tag">{{ typeLabel(d.fileType) }}</span>
                     <span class="docs-meta-item">{{ formatSize(d.fileSize) }}</span>
@@ -549,6 +558,16 @@ function handleCreated(): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 标题可点击进入分块列表页：悬停主色反馈提示可交互 */
+.docs-name-link {
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.docs-name-link:hover {
+  color: var(--adm-primary, #6366f1);
 }
 
 /* 名称下方真实元信息行：类型徽章 + 大小（分块数与状态已拆分为独立列） */

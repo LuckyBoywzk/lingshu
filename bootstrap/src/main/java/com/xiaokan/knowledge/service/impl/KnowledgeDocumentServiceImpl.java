@@ -247,10 +247,11 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     }
 
     @Override
-    public IPage<DocumentVO> listDocuments(DocumentPageRequest request) {
+    public IPage<DocumentVO> listDocuments(String kbId, DocumentPageRequest request) {
         Page<DocumentDO> page = new Page<>(request.getCurrent(), request.getSize());
         Page<DocumentDO> selectPage = documentMapper.selectPage(page,
                 Wrappers.lambdaQuery(DocumentDO.class)
+                        .eq(DocumentDO::getKnowledgeBaseId, kbId)
                         .like(DocumentDO::getName, request.getKeyword())
                         .orderByDesc(DocumentDO::getCreateTime)
         );

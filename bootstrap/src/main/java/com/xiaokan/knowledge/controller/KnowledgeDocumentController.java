@@ -59,9 +59,9 @@ public class KnowledgeDocumentController {
     /**
      * 获取知识库文档分页列表
      */
-    @GetMapping("/knowledge/doc/list")
-    public Result<IPage<DocumentVO>> listDocuments(DocumentPageRequest request) {
-        IPage<DocumentVO> page = knowledgeDocumentService.listDocuments(request);
+    @GetMapping("/knowledge/doc/list/{kb_id}")
+    public Result<IPage<DocumentVO>> listDocuments(@PathVariable("kb_id") String kbId, DocumentPageRequest request) {
+        IPage<DocumentVO> page = knowledgeDocumentService.listDocuments(kbId, request);
         return Results.success(page);
     }
 

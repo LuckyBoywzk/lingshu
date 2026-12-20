@@ -56,9 +56,9 @@ export interface DocumentListParams {
     keyword?: string
 }
 
-/** 分页查询文档列表（当前为全局查询，按创建时间倒序） */
-export function listDocuments(params: DocumentListParams): Promise<PageResult<DocumentVO>> {
-    return request<PageResult<DocumentVO>>('/api/knowledge/doc/list', { params })
+/** 分页查询指定知识库的文档列表（按创建时间倒序） */
+export function listDocuments(kbId: string, params: DocumentListParams): Promise<PageResult<DocumentVO>> {
+    return request<PageResult<DocumentVO>>(`/api/knowledge/doc/list/${encodeURIComponent(kbId)}`, { params })
 }
 
 /** 获取文档上传默认分块配置 */

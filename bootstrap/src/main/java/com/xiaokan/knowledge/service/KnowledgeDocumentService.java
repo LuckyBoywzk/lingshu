@@ -37,7 +37,7 @@ public interface KnowledgeDocumentService {
      * @param request 请求参数
      * @return 响应参数
      */
-    IPage<DocumentVO> listDocuments(DocumentPageRequest request);
+    IPage<DocumentVO> listDocuments(String kbId, DocumentPageRequest request);
 
     /**
      * 获取知识库文档详情

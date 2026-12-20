@@ -10,8 +10,8 @@ defineProps<{
   title: string
   /** 辅助描述：补充引导信息或操作提示 */
   description?: string
-  /** 插画类型：default 通用文档插画 / search 搜索插画 */
-  type?: 'default' | 'search'
+  /** 插画类型：default 通用文档插画 / search 搜索插画 / chunk 分块插画 */
+  type?: 'default' | 'search' | 'chunk'
 }>()
 </script>
 
@@ -37,6 +37,23 @@ defineProps<{
         <circle cx="98" cy="76" r="16" fill="#fff" stroke="currentColor" class="ces-art-accent" stroke-width="3" />
         <line x1="110" y1="88" x2="122" y2="100" stroke="currentColor" class="ces-art-accent" stroke-width="4" stroke-linecap="round" />
         <line x1="92" y1="72" x2="104" y2="72" stroke="currentColor" class="ces-art-stroke" stroke-width="2.5" stroke-linecap="round" opacity="0.45" />
+      </template>
+      <template v-else-if="type === 'chunk'">
+        <!-- 底部投影 -->
+        <ellipse cx="80" cy="102" rx="52" ry="7" fill="currentColor" class="ces-art-shadow" />
+        <!-- 后层文档 -->
+        <path d="M96 26h26l12 12v46a5 5 0 0 1-5 5H96a5 5 0 0 1-5-5V31a5 5 0 0 1 5-5Z" fill="#fff" stroke="currentColor" class="ces-art-stroke" stroke-width="2.5" stroke-linejoin="round" opacity="0.5" />
+        <!-- 前层文档 -->
+        <path d="M44 34h34l14 14v42a6 6 0 0 1-6 6H44a6 6 0 0 1-6-6V40a6 6 0 0 1 6-6Z" fill="#fff" stroke="currentColor" class="ces-art-stroke" stroke-width="2.5" stroke-linejoin="round" />
+        <path d="M78 34v14h14" stroke="currentColor" class="ces-art-stroke" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+        <!-- 分块网格：2×2 圆角块，呼应分块图标 -->
+        <rect x="50" y="58" width="14" height="12" rx="3" fill="currentColor" class="ces-art-accent" />
+        <rect x="68" y="58" width="14" height="12" rx="3" fill="none" stroke="currentColor" class="ces-art-stroke" stroke-width="2.5" />
+        <rect x="50" y="76" width="14" height="12" rx="3" fill="none" stroke="currentColor" class="ces-art-stroke" stroke-width="2.5" />
+        <rect x="68" y="76" width="14" height="12" rx="3" fill="none" stroke="currentColor" class="ces-art-stroke" stroke-width="2.5" />
+        <!-- 星形点缀 -->
+        <path d="M122 46l2.2 4.6 4.6 2.2-4.6 2.2-2.2 4.6-2.2-4.6-4.6-2.2 4.6-2.2Z" fill="currentColor" class="ces-art-accent" opacity="0.7" />
+        <circle cx="34" cy="54" r="3" fill="currentColor" class="ces-art-accent" opacity="0.35" />
       </template>
       <template v-else>
         <!-- 底部投影 -->
@@ -74,6 +91,36 @@ defineProps<{
   justify-content: center;
   padding: 48px 24px 40px;
   text-align: center;
+  animation: ces-in 0.4s ease both;
+}
+
+/* 淡入过渡：整块淡入，子元素轻微错峰上移，提升空态呈现体验 */
+.ces-art {
+  animation: ces-in 0.45s ease both;
+}
+
+.ces-title {
+  animation: ces-in 0.45s ease 0.06s both;
+}
+
+.ces-desc {
+  animation: ces-in 0.45s ease 0.12s both;
+}
+
+.ces-actions {
+  animation: ces-in 0.45s ease 0.18s both;
+}
+
+@keyframes ces-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* 插画：跟随主题色描边/点缀，宽度自适应不超出容器 */
@@ -131,7 +178,11 @@ defineProps<{
 
 @media (prefers-reduced-motion: reduce) {
   .ces,
-  .ces-art {
+  .ces-art,
+  .ces-title,
+  .ces-desc,
+  .ces-actions {
+    animation: none !important;
     transition: none !important;
   }
 }

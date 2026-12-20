@@ -40,6 +40,12 @@ const router = createRouter({
           meta: { title: '文档管理' },
         },
         {
+          path: 'kb/:id/docs/:docId',
+          name: 'admin-kb-doc-chunks',
+          component: () => import('@/views/admin/AdminKbChunksView.vue'),
+          meta: { title: '分块列表', parent: 'admin-kb-docs' },
+        },
+        {
           path: 'users',
           name: 'admin-user-list',
           component: () => import('@/views/admin/AdminUserListView.vue'),
