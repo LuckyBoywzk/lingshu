@@ -113,7 +113,7 @@ SSE 流式输出、思考过程可视化、文档异步分块入库、向量语�
 
 ```bash
 # 1. 克隆项目
-git clone https://github.com/<your-username>/lingshu.git
+git clone https://github.com/LuckyBoywzk/lingshu.git
 cd lingshu
 
 # 2. 启动基础设施（PostgreSQL + pgvector、Redis）
@@ -420,12 +420,10 @@ lingshu
 
 ## 👥 贡献者
 
-<!-- TODO: 将下方 owner/repo 占位符替换为实际的 GitHub 仓库地址 -->
+[![Contributors](https://img.shields.io/github/contributors/LuckyBoywzk/lingshu?style=flat-square)](https://github.com/LuckyBoywzk/lingshu/graphs/contributors)
 
-[![Contributors](https://img.shields.io/github/contributors/<owner>/lingshu?style=flat-square)](https://github.com/<owner>/lingshu/graphs/contributors)
-
-<a href="https://github.com/<owner>/lingshu/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=<owner>/lingshu" alt="Contributors" />
+<a href="https://github.com/LuckyBoywzk/lingshu/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=LuckyBoywzk/lingshu" alt="Contributors" />
 </a>
 
 > 头像墙由 [contrib.rocks](https://contrib.rocks) 自动生成，随仓库实际贡献者动态更新，无需手动维护。
