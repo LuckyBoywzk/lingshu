@@ -1,15 +1,12 @@
 package com.xiaokan.knowledge.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
 import com.xiaokan.knowledge.dao.entity.DocumentChunkDO;
 import com.xiaokan.knowledge.dao.entity.EmbeddingDO;
 import com.xiaokan.knowledge.dao.mapper.DocumentChunkMapper;
 import com.xiaokan.knowledge.dao.mapper.EmbeddingMapper;
 import com.xiaokan.rag.properties.EmbeddingProperties;
 import com.xiaokan.llm.EmbeddingClient;
-import com.xiaokan.llm.client.OpenAiCompatEmbeddingClient;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -30,13 +27,16 @@ public class DocumentEmbeddingService {
     private final EmbeddingProperties properties;
     private final DocumentChunkMapper documentChunkMapper;
     private final EmbeddingMapper embeddingMapper;
+    private final EmbeddingClient embeddingClient;
 
     public DocumentEmbeddingService(EmbeddingProperties properties,
                                     DocumentChunkMapper documentChunkMapper,
-                                    EmbeddingMapper embeddingMapper) {
+                                    EmbeddingMapper embeddingMapper,
+                                    EmbeddingClient embeddingClient) {
         this.properties = properties;
         this.documentChunkMapper = documentChunkMapper;
         this.embeddingMapper = embeddingMapper;
+        this.embeddingClient = embeddingClient;
     }
 
     /**
@@ -74,8 +74,6 @@ public class DocumentEmbeddingService {
         }
 
         String model = StringUtils.hasText(kbModel) ? kbModel : properties.getModel();
-        EmbeddingClient client = new OpenAiCompatEmbeddingClient(
-                properties.getBaseUrl(), properties.getApiKey(), model, properties.getDimensions());
 
         int batchSize = Math.max(1, properties.getBatchSize() == null ? 16 : properties.getBatchSize());
         List<EmbeddingDO> pending = new ArrayList<>(chunks.size());
@@ -85,7 +83,7 @@ public class DocumentEmbeddingService {
             List<String> texts = batch.stream()
                     .map(chunk -> chunk.getEmbeddingText() != null ? chunk.getEmbeddingText() : chunk.getContent())
                     .toList();
-            List<float[]> vectors = client.embed(texts);
+            List<float[]> vectors = embeddingClient.embed(texts);
 
             for (int i = 0; i < batch.size(); i++) {
                 DocumentChunkDO chunk = batch.get(i);

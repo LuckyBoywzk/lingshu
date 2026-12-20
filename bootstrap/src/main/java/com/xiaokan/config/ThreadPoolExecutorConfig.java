@@ -1,4 +1,4 @@
-package com.xiaokan.rag.config;
+package com.xiaokan.config;
 
 import cn.hutool.core.thread.ThreadFactoryBuilder;
 import com.alibaba.ttl.threadpool.TtlExecutors;
