@@ -15,7 +15,7 @@ import com.xiaokan.knowledge.dao.entity.DocumentDO;
 import com.xiaokan.knowledge.dao.entity.KnowledgeBaseDO;
 import com.xiaokan.knowledge.dao.mapper.DocumentMapper;
 import com.xiaokan.knowledge.dao.mapper.KnowledgeBaseMapper;
-import com.xiaokan.knowledge.service.FileStorageService;
+import com.xiaokan.rag.core.storage.FileStorageService;
 import com.xiaokan.knowledge.service.KnowledgeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -173,15 +173,15 @@ CREATE INDEX "idx_chunk_doc_id" ON "t_document_chunk" ("document_id");
 CREATE INDEX "idx_chunk_kb_id" ON "t_document_chunk" ("knowledge_base_id");
 
 -- 向量表
-CREATE TABLE "t_embedding" (
+CREATE TABLE "t_vector" (
     chunk_id          VARCHAR(32)   PRIMARY KEY,
     knowledge_base_id VARCHAR(32)   NOT NULL,
     embedding         vector(1024)  NOT NULL
 );
-COMMENT ON TABLE  "t_embedding"                  IS '向量表';
-COMMENT ON COLUMN "t_embedding".chunk_id         IS '分块ID（对应t_document_chunk.id，一对一）';
-COMMENT ON COLUMN "t_embedding".knowledge_base_id IS '冗余知识库ID（向量检索按库过滤）';
-COMMENT ON COLUMN "t_embedding".embedding        IS '向量（全局统一维度1024，候选模型需支持dimensions参数）';
+COMMENT ON TABLE  "t_vector"                  IS '向量表';
+COMMENT ON COLUMN "t_vector".chunk_id         IS '分块ID（对应t_document_chunk.id，一对一）';
+COMMENT ON COLUMN "t_vector".knowledge_base_id IS '冗余知识库ID（向量检索按库过滤）';
+COMMENT ON COLUMN "t_vector".embedding        IS '向量（全局统一维度1024，候选模型需支持dimensions参数）';
 
-CREATE INDEX "idx_embedding_kb_id" ON "t_embedding" ("knowledge_base_id");
-CREATE INDEX "idx_embedding_hnsw" ON "t_embedding" USING hnsw ("embedding" vector_cosine_ops);
+CREATE INDEX "idx_vector_kb_id" ON "t_vector" ("knowledge_base_id");
+CREATE INDEX "idx_vector_hnsw" ON "t_vector" USING hnsw ("embedding" vector_cosine_ops);

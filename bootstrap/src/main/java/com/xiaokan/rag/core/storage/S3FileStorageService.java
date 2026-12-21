@@ -1,9 +1,8 @@
-package com.xiaokan.knowledge.service.impl;
+package com.xiaokan.rag.core.storage;
 
 import com.xiaokan.error.BusinessException;
 import com.xiaokan.error.ErrorCode;
 import com.xiaokan.knowledge.dto.FileUploadResult;
-import com.xiaokan.knowledge.service.FileStorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,7 +26,7 @@ import java.util.UUID;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class DefaultFileStorageService implements FileStorageService {
+public class S3FileStorageService implements FileStorageService {
 
     private final S3Client s3Client;
 

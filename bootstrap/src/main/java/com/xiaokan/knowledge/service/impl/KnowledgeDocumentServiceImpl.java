@@ -17,7 +17,7 @@ import com.xiaokan.knowledge.controller.request.DocumentUploadRequest;
 import com.xiaokan.knowledge.controller.vo.DocumentVO;
 import com.xiaokan.knowledge.dao.entity.DocumentChunkDO;
 import com.xiaokan.knowledge.dao.mapper.DocumentChunkMapper;
-import com.xiaokan.knowledge.dao.mapper.EmbeddingMapper;
+import com.xiaokan.knowledge.dao.mapper.VectorMapper;
 import com.xiaokan.knowledge.dto.FileUploadResult;
 import com.xiaokan.knowledge.dao.entity.DocumentDO;
 import com.xiaokan.knowledge.dao.entity.KnowledgeBaseDO;
@@ -26,9 +26,10 @@ import com.xiaokan.knowledge.dao.mapper.KnowledgeBaseMapper;
 import com.xiaokan.knowledge.enums.ChunkStatus;
 import com.xiaokan.knowledge.enums.FileType;
 import com.xiaokan.knowledge.properties.KnowledgeProperties;
-import com.xiaokan.knowledge.service.FileStorageService;
+import com.xiaokan.rag.core.storage.FileStorageService;
 import com.xiaokan.knowledge.service.KnowledgeDocumentService;
 import com.xiaokan.mq.producer.MessageQueueProducer;
+import com.xiaokan.rag.core.vector.VectorStorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.tika.Tika;
@@ -56,7 +57,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     private final ChunkingService chunkingService;
     private final KnowledgeProperties knowledgeProperties;
     private final DocumentEmbeddingService documentEmbeddingService;
-    private final EmbeddingMapper embeddingMapper;
+    private final VectorStorageService vectorStorageService;
 
     @Value("knowledge-document-chunk_topic")
     private String topic;
@@ -183,15 +184,16 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         // 4. 先清旧块（重新分块场景），再批量写入
         documentChunkMapper.delete(Wrappers.lambdaQuery(DocumentChunkDO.class)
                 .eq(DocumentChunkDO::getDocumentId, docDO.getId()));
-        for (Chunk chunk : chunks) {
-            documentChunkMapper.insert(DocumentChunkDO.builder()
-                    .documentId(docDO.getId())
-                    .knowledgeBaseId(docDO.getKnowledgeBaseId())
-                    .chunkIndex(chunk.index())
-                    .content(chunk.content())
-                    .embeddingText(chunk.embeddingText())
-                    .build());
-        }
+        List<DocumentChunkDO> chunkDOList = chunks.stream()
+                .map(chunk -> DocumentChunkDO.builder()
+                        .documentId(docDO.getId())
+                        .knowledgeBaseId(docDO.getKnowledgeBaseId())
+                        .chunkIndex(chunk.index())
+                        .content(chunk.content())
+                        .embeddingText(chunk.embeddingText())
+                        .build())
+                .toList();
+        documentChunkMapper.insert(chunkDOList);
 
         // 5. 向量化批量入库：embedding 服务未配置时降级跳过（分块结果保留，向量可后续重建）
         if (documentEmbeddingService.isConfigured()) {
@@ -309,7 +311,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         List<String> chunkIdList = chunks.stream()
                 .map(DocumentChunkDO::getId)
                 .toList();
-        embeddingMapper.deleteByIds(chunkIdList);
+        vectorStorageService.deleteByChunkIds(chunkIdList);
 
         // 删除文档分块数据
         documentChunkMapper.deleteByIds(chunkIdList);

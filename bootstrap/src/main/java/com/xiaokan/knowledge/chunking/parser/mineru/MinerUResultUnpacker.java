@@ -12,7 +12,7 @@ import com.xiaokan.knowledge.chunking.parser.model.ListBlock;
 import com.xiaokan.knowledge.chunking.parser.model.ParagraphBlock;
 import com.xiaokan.knowledge.chunking.parser.model.ParsedDocument;
 import com.xiaokan.knowledge.chunking.parser.model.Provenance;
-import com.xiaokan.knowledge.service.FileStorageService;
+import com.xiaokan.rag.core.storage.FileStorageService;
 import lombok.extern.slf4j.Slf4j;
 import org.commonmark.ext.gfm.tables.TableBlock;
 import org.commonmark.ext.gfm.tables.TableBody;

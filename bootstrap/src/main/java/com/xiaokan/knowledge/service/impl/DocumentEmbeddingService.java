@@ -2,9 +2,9 @@ package com.xiaokan.knowledge.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.xiaokan.knowledge.dao.entity.DocumentChunkDO;
-import com.xiaokan.knowledge.dao.entity.EmbeddingDO;
+import com.xiaokan.knowledge.dao.entity.VectorDO;
 import com.xiaokan.knowledge.dao.mapper.DocumentChunkMapper;
-import com.xiaokan.knowledge.dao.mapper.EmbeddingMapper;
+import com.xiaokan.rag.core.vector.VectorStorageService;
 import com.xiaokan.rag.properties.EmbeddingProperties;
 import com.xiaokan.llm.EmbeddingClient;
 import lombok.extern.slf4j.Slf4j;
@@ -26,17 +26,17 @@ public class DocumentEmbeddingService {
 
     private final EmbeddingProperties properties;
     private final DocumentChunkMapper documentChunkMapper;
-    private final EmbeddingMapper embeddingMapper;
     private final EmbeddingClient embeddingClient;
+    private final VectorStorageService vectorStorageService;
 
     public DocumentEmbeddingService(EmbeddingProperties properties,
                                     DocumentChunkMapper documentChunkMapper,
-                                    EmbeddingMapper embeddingMapper,
-                                    EmbeddingClient embeddingClient) {
+                                    EmbeddingClient embeddingClient,
+                                    VectorStorageService vectorStorageService) {
         this.properties = properties;
         this.documentChunkMapper = documentChunkMapper;
-        this.embeddingMapper = embeddingMapper;
         this.embeddingClient = embeddingClient;
+        this.vectorStorageService = vectorStorageService;
     }
 
     /**
@@ -69,14 +69,12 @@ public class DocumentEmbeddingService {
 
         // 先清旧向量：chunk_id 是 t_embedding 主键，重建时逐 chunk 覆盖写入即可，但文档级先清更省心
         List<String> chunkIds = chunks.stream().map(DocumentChunkDO::getId).toList();
-        for (String chunkId : chunkIds) {
-            embeddingMapper.deleteById(chunkId);
-        }
+        vectorStorageService.deleteByChunkIds(chunkIds);
 
         String model = StringUtils.hasText(kbModel) ? kbModel : properties.getModel();
 
         int batchSize = Math.max(1, properties.getBatchSize() == null ? 16 : properties.getBatchSize());
-        List<EmbeddingDO> pending = new ArrayList<>(chunks.size());
+        List<VectorDO> pending = new ArrayList<>(chunks.size());
 
         for (int start = 0; start < chunks.size(); start += batchSize) {
             List<DocumentChunkDO> batch = chunks.subList(start, Math.min(start + batchSize, chunks.size()));
@@ -88,7 +86,7 @@ public class DocumentEmbeddingService {
             for (int i = 0; i < batch.size(); i++) {
                 DocumentChunkDO chunk = batch.get(i);
                 float[] vector = vectors.get(i);
-                pending.add(EmbeddingDO.builder()
+                pending.add(VectorDO.builder()
                         .chunkId(chunk.getId())
                         .knowledgeBaseId(knowledgeBaseId)
                         .embedding(toVectorLiteral(vector))
@@ -103,9 +101,7 @@ public class DocumentEmbeddingService {
             }
         }
 
-        for (EmbeddingDO embedding : pending) {
-            embeddingMapper.insert(embedding);
-        }
+        vectorStorageService.insertBatch(pending);
         log.info("文档向量化完成 docId={} model={} chunks={}", docId, model, chunks.size());
     }
 

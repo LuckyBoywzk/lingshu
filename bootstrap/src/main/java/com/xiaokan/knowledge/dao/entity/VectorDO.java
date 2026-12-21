@@ -16,8 +16,8 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@TableName("t_embedding")
-public class EmbeddingDO {
+@TableName("t_vector")
+public class VectorDO {
 
     /**
      * 分块ID（对应 t_document_chunk.id，一对一）

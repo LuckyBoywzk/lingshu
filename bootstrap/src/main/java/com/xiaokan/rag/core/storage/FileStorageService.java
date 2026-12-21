@@ -1,4 +1,4 @@
-package com.xiaokan.knowledge.service;
+package com.xiaokan.rag.core.storage;
 
 import com.xiaokan.knowledge.dto.FileUploadResult;
 import org.springframework.web.multipart.MultipartFile;
