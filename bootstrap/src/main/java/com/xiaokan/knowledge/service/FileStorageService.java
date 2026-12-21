@@ -15,6 +15,12 @@ public interface FileStorageService {
     void createBucket(String bucketName);
 
     /**
+     * 删除存储桶
+     * @param collectionName 存储桶名称
+     */
+    void deleteBucket(String collectionName);
+
+    /**
      * 上传文件
      *
      * @param file 文件

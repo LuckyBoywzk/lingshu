@@ -110,6 +110,23 @@ function retryLoad(): void {
   loadChunks()
 }
 
+/** 刷新按钮：请求期间图标持续旋转；响应过快时补足最小旋转时长，保证动画完整可见后平滑停止 */
+const MIN_SPIN_MS = 600
+const spinning = ref(false)
+let spinTimer: ReturnType<typeof setTimeout> | undefined
+const refreshing = computed(() => loading.value || spinning.value)
+
+async function handleRefresh(): Promise<void> {
+  spinning.value = true
+  const startedAt = Date.now()
+  await loadChunks()
+  const remain = MIN_SPIN_MS - (Date.now() - startedAt)
+  if (spinTimer) clearTimeout(spinTimer)
+  spinTimer = setTimeout(() => {
+    spinning.value = false
+  }, Math.max(remain, 0))
+}
+
 /** 返回文档管理页（还原知识库名称透传） */
 function backToDocs(): void {
   router.push({
@@ -168,6 +185,20 @@ function handlePreview(chunk: ChunkVO): void {
               </svg>
             </button>
           </div>
+          <button
+              class="chunks-refresh-btn"
+              :class="{ loading: refreshing }"
+              type="button"
+              :disabled="refreshing"
+              aria-label="刷新分块列表"
+              @click="handleRefresh"
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+            刷新
+          </button>
         </div>
 
         <!-- 列表视图：结构化表格 -->
@@ -276,11 +307,54 @@ function handlePreview(chunk: ChunkVO): void {
 .chunks-toolbar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--adm-border, #e9edf5);
   margin-bottom: 4px;
+}
+
+/* 刷新按钮：白底描边轻量按钮，图标用主色（与知识库/文档页刷新按钮同规格） */
+.chunks-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--adm-border, #e9edf5);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--adm-text, #0f172a);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.chunks-refresh-btn svg {
+  color: var(--adm-primary, #6366f1);
+}
+
+.chunks-refresh-btn:hover:not(:disabled) {
+  border-color: var(--adm-primary, #6366f1);
+  color: var(--adm-primary-deep, #4f46e5);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.chunks-refresh-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.chunks-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* 加载中：刷新图标旋转 */
+.chunks-refresh-btn.loading svg {
+  animation: chunks-spin 0.8s linear infinite;
 }
 
 /* 搜索输入框：与文档页搜索框同规格 */
@@ -561,7 +635,8 @@ function handlePreview(chunk: ChunkVO): void {
   .chunks-icon-btn,
   .chunks-search,
   .chunks-search-clear,
-  .chunks-loading-spinner {
+  .chunks-loading-spinner,
+  .chunks-refresh-btn {
     transition: none !important;
     animation: none !important;
   }

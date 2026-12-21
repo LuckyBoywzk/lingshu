@@ -20,28 +20,43 @@ public class KnowledgeController {
 
     private final KnowledgeService knowledgeService;
 
+    /**
+     * 创建知识库
+     */
     @PostMapping("/knowledge")
     public Result<String> createKnowledgeBase(@RequestBody CreateKnowledgeRequest request) {
         return Results.success(knowledgeService.create(request));
     }
 
+    /**
+     * 知识库列表查询
+     */
     @GetMapping("/knowledge/list")
     public Result<IPage<KnowledgeVO>> listKnowledgeBases(KnowledgePageRequest request) {
         IPage<KnowledgeVO> page = knowledgeService.list(request);
         return Results.success(page);
     }
 
+    /**
+     * 查询知识库详情
+     */
     @GetMapping("/knowledge/{id}")
     public Result<KnowledgeVO> getKnowledgeInfo(@PathVariable String id) {
         return Results.success(knowledgeService.getInfo(id));
     }
 
+    /**
+     * 知识库重命名
+     */
     @PutMapping("/knowledge/{id}")
     public Result<Void> knowledgeRename(@PathVariable String id, @RequestBody UpdateKnowledgeRequest request) {
         knowledgeService.rename(id, request);
         return Results.success();
     }
 
+    /**
+     * 删除知识库
+     */
     @DeleteMapping("/knowledge/{id}")
     public Result<Void> deleteKnowledge(@PathVariable String id) {
         knowledgeService.delete(id);

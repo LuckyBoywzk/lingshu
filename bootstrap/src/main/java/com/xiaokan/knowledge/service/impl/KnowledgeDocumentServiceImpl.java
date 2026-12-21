@@ -17,6 +17,7 @@ import com.xiaokan.knowledge.controller.request.DocumentUploadRequest;
 import com.xiaokan.knowledge.controller.vo.DocumentVO;
 import com.xiaokan.knowledge.dao.entity.DocumentChunkDO;
 import com.xiaokan.knowledge.dao.mapper.DocumentChunkMapper;
+import com.xiaokan.knowledge.dao.mapper.EmbeddingMapper;
 import com.xiaokan.knowledge.dto.FileUploadResult;
 import com.xiaokan.knowledge.dao.entity.DocumentDO;
 import com.xiaokan.knowledge.dao.entity.KnowledgeBaseDO;
@@ -55,6 +56,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     private final ChunkingService chunkingService;
     private final KnowledgeProperties knowledgeProperties;
     private final DocumentEmbeddingService documentEmbeddingService;
+    private final EmbeddingMapper embeddingMapper;
 
     @Value("knowledge-document-chunk_topic")
     private String topic;
@@ -290,13 +292,32 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
 
     @Override
     public void deleteDocument(String id) {
-        int row = documentMapper.deleteById(id);
-        if (row <= 0) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+        DocumentDO docDO = documentMapper.selectById(id);
+        if (docDO == null) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "文档不存在，无法进行删除");
+        }
+        KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(docDO.getKnowledgeBaseId());
+        if (kbDO == null) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "知识库数据异常，无法进行删除");
         }
 
-        DocumentDO docDO = documentMapper.selectById(id);
-        KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(docDO.getKnowledgeBaseId());
+        // 删除文档向量数据
+        List<DocumentChunkDO> chunks = documentChunkMapper.selectList(
+                Wrappers.lambdaQuery(DocumentChunkDO.class)
+                        .eq(DocumentChunkDO::getDocumentId, id)
+        );
+        List<String> chunkIdList = chunks.stream()
+                .map(DocumentChunkDO::getId)
+                .toList();
+        embeddingMapper.deleteByIds(chunkIdList);
+
+        // 删除文档分块数据
+        documentChunkMapper.deleteByIds(chunkIdList);
+
+        // 删除文档数据
+        documentMapper.deleteById(id);
+
+        // 删除文件
         fileStorageService.deleteFile(docDO.getStorageKey(), kbDO.getCollectionName());
     }
 }

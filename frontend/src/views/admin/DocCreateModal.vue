@@ -2,7 +2,8 @@
 /**
  * 新增文档弹窗：上传文件到当前知识库
  *
- * 表单字段：文件（必选，pdf/md/txt/docx/xlsx/csv，≤50MB）+ 分块配置
+ * 表单字段：文件（必选，pdf/md/txt/docx/xlsx/csv，≤50MB，支持点击
+ * 选择或拖拽到文件区）+ 分块配置
  * （chunkSize / overlap / tolerance，默认值来自 GET /knowledge/doc/chunk-config）；
  * 校验通过后调用 POST /knowledge/doc/upload/{kbId}，成功 emit('success')。
  */
@@ -82,8 +83,43 @@ function pickFile(): void {
 
 function onFileChange(e: Event): void {
   const input = e.target as HTMLInputElement
-  const file = input.files?.[0] ?? null
+  const file = input.files?.[0]
+  if (file) setFile(file)
+}
+
+/** 写入待上传文件（点击选择与拖拽投放共用）：校验扩展名后赋值 */
+function setFile(file: File): void {
+  const dot = file.name.lastIndexOf('.')
+  const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : ''
+  if (!ACCEPT.split(',').includes(ext)) {
+    showToast('仅支持 pdf / md / txt / docx / xlsx / csv 文件', 'error')
+    return
+  }
   form.file = file
+}
+
+/** 拖拽悬停高亮 */
+const dragging = ref(false)
+
+function onDragOver(e: DragEvent): void {
+  if (submitting.value) return
+  e.preventDefault()
+  dragging.value = true
+}
+
+function onDragLeave(e: DragEvent): void {
+  // 进入子元素时也会触发 dragleave，仅在与目标无父子关系时取消高亮
+  const target = e.currentTarget
+  if (target instanceof HTMLElement && e.relatedTarget instanceof Node && target.contains(e.relatedTarget)) return
+  dragging.value = false
+}
+
+function onDrop(e: DragEvent): void {
+  e.preventDefault()
+  dragging.value = false
+  if (submitting.value) return
+  const file = e.dataTransfer?.files?.[0]
+  if (file) setFile(file)
 }
 
 /** 移除已选文件并清空 input 值，保证重复选择同一文件可再次触发 change */
@@ -121,8 +157,8 @@ async function handleCreate(): Promise<void> {
 
   const configError
       = validateRange('块大小', form.chunkSize, 100, 4096)
-        ?? validateRange('重叠度', form.overlap, 0, 1024)
-        ?? validateRange('可容忍倍数', form.tolerance, 1, 8)
+      ?? validateRange('重叠度', form.overlap, 0, 1024)
+      ?? validateRange('可容忍倍数', form.tolerance, 1, 8)
   if (configError) {
     showToast(configError, 'error')
     return
@@ -154,7 +190,8 @@ async function handleCreate(): Promise<void> {
   <Teleport to="body">
     <Transition name="kb-modal">
       <div v-if="open" class="kb-modal-overlay" @click.self="close">
-        <div class="kb-modal" role="dialog" aria-modal="true" aria-label="新增文档">
+        <!-- 弹窗容器拦截拖放默认行为，防止误投到文件区外时浏览器直接打开文件 -->
+        <div class="kb-modal" role="dialog" aria-modal="true" aria-label="新增文档" @dragover.prevent @drop.prevent>
           <button class="kb-modal-close" type="button" title="关闭" aria-label="关闭" @click="close">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
               <line x1="6" y1="6" x2="18" y2="18" />
@@ -171,13 +208,16 @@ async function handleCreate(): Promise<void> {
               <div
                   id="doc-create-file"
                   class="doc-file-picker"
-                  :class="{ 'has-file': form.file }"
+                  :class="{ 'has-file': form.file, 'dragging': dragging }"
                   role="button"
                   tabindex="0"
                   :aria-disabled="submitting"
                   @click="pickFile"
                   @keydown.enter.prevent="pickFile"
                   @keydown.space.prevent="pickFile"
+                  @dragover="onDragOver"
+                  @dragleave="onDragLeave"
+                  @drop="onDrop"
               >
                 <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
@@ -190,7 +230,7 @@ async function handleCreate(): Promise<void> {
                   <span class="doc-file-size">{{ formatSize(form.file.size) }}</span>
                 </span>
                 <span v-else class="doc-file-text">
-                  <span class="doc-file-name">点击选择文件</span>
+                  <span class="doc-file-name">点击选择文件或拖拽到此处</span>
                   <span class="doc-file-size">支持 pdf / md / txt / docx / xlsx / csv，≤50MB</span>
                 </span>
                 <button
@@ -415,6 +455,15 @@ async function handleCreate(): Promise<void> {
   border-color: #c7d2fe;
   background: var(--adm-primary-soft, #eef2ff);
   color: var(--adm-primary-deep, #4f46e5);
+}
+
+/* 拖拽悬停：主色高亮提示可投放 */
+.doc-file-picker.dragging {
+  border-style: solid;
+  border-color: var(--adm-primary, #6366f1);
+  background: var(--adm-primary-soft, #eef2ff);
+  color: var(--adm-primary, #6366f1);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
 }
 
 .doc-file-picker[aria-disabled='true'] {

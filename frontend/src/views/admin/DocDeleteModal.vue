@@ -40,7 +40,21 @@ watch(
     () => props.open,
     (open) => {
       if (open) document.addEventListener('keydown', onEsc)
-      else document.removeEventListener('keydown', onEsc)
+      else {
+        document.removeEventListener('keydown', onEsc)
+        // 弹窗关闭时解除提交锁，避免异常场景下残留 busy 状态
+        submitting.value = false
+      }
+    },
+)
+
+// 父级请求结束（无论成功或失败）后解除提交锁：
+// 删除接口抛异常时父级只弹 toast 不关弹窗，必须在此复位，
+// 否则 submitting 永久为 true，弹窗内所有按钮不可点、无法关闭
+watch(
+    () => props.loading,
+    (loading, prev) => {
+      if (prev && !loading) submitting.value = false
     },
 )
 

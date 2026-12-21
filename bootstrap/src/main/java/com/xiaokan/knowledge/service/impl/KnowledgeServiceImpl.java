@@ -11,7 +11,9 @@ import com.xiaokan.knowledge.controller.request.CreateKnowledgeRequest;
 import com.xiaokan.knowledge.controller.request.KnowledgePageRequest;
 import com.xiaokan.knowledge.controller.request.UpdateKnowledgeRequest;
 import com.xiaokan.knowledge.controller.vo.KnowledgeVO;
+import com.xiaokan.knowledge.dao.entity.DocumentDO;
 import com.xiaokan.knowledge.dao.entity.KnowledgeBaseDO;
+import com.xiaokan.knowledge.dao.mapper.DocumentMapper;
 import com.xiaokan.knowledge.dao.mapper.KnowledgeBaseMapper;
 import com.xiaokan.knowledge.service.FileStorageService;
 import com.xiaokan.knowledge.service.KnowledgeService;
@@ -27,6 +29,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final FileStorageService fileStorageService;
+    private final DocumentMapper documentMapper;
 
     @Transactional
     @Override
@@ -137,9 +140,22 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
     @Override
     public void delete(String id) {
-        int row = knowledgeBaseMapper.deleteById(id);
-        if (row <= 0) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+        KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(id);
+        if (kbDO == null) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "知识库不存在");
         }
+
+        int docCount = Math.toIntExact(documentMapper.selectCount(
+                Wrappers.lambdaQuery(DocumentDO.class)
+                        .eq(DocumentDO::getKnowledgeBaseId, kbDO.getId())
+        ));
+        if (docCount > 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "知识库内还有文档存在，无法进行删除");
+        }
+        // 删除知识库
+        knowledgeBaseMapper.deleteById(id);
+
+        // 删除存储桶
+        fileStorageService.deleteBucket(kbDO.getCollectionName());
     }
 }

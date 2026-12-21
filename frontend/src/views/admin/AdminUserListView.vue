@@ -7,7 +7,7 @@
  * 行内操作：编辑（重置密码/调整角色）、删除（DELETE，逻辑删除）。
  * 视觉与结构复用知识库列表页的设计体系，仅数据层不同。
  */
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import AdminPageHead from './AdminPageHead.vue'
 import CommonPagination from '@/components/CommonPagination.vue'
 import { listUsers, type UserVO } from '@/api/user'
@@ -84,6 +84,23 @@ function clearSearch(): void {
 /** 加载失败后的重试 */
 function retryLoad(): void {
   loadUsers()
+}
+
+/** 刷新按钮：请求期间图标持续旋转；响应过快时补足最小旋转时长，保证动画完整可见后平滑停止 */
+const MIN_SPIN_MS = 600
+const spinning = ref(false)
+let spinTimer: ReturnType<typeof setTimeout> | undefined
+const refreshing = computed(() => loading.value || spinning.value)
+
+async function handleRefresh(): Promise<void> {
+  spinning.value = true
+  const startedAt = Date.now()
+  await loadUsers()
+  const remain = MIN_SPIN_MS - (Date.now() - startedAt)
+  if (spinTimer) clearTimeout(spinTimer)
+  spinTimer = setTimeout(() => {
+    spinning.value = false
+  }, Math.max(remain, 0))
 }
 
 /** 角色徽章样式：管理员主色，普通用户中性灰 */
@@ -191,6 +208,20 @@ function handleDeleted(): void {
               </svg>
             </button>
           </div>
+          <button
+              class="users-refresh-btn"
+              :class="{ loading: refreshing }"
+              type="button"
+              :disabled="refreshing"
+              aria-label="刷新用户列表"
+              @click="handleRefresh"
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+            刷新
+          </button>
         </div>
 
         <!-- 列表视图：12 栅格结构化表格 -->
@@ -327,11 +358,54 @@ function handleDeleted(): void {
 .users-toolbar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--adm-border, #e9edf5);
   margin-bottom: 4px;
+}
+
+/* 刷新按钮：白底描边轻量按钮，图标用主色（与知识库/文档/分块页刷新按钮同规格） */
+.users-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--adm-border, #e9edf5);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--adm-text, #0f172a);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.users-refresh-btn svg {
+  color: var(--adm-primary, #6366f1);
+}
+
+.users-refresh-btn:hover:not(:disabled) {
+  border-color: var(--adm-primary, #6366f1);
+  color: var(--adm-primary-deep, #4f46e5);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.users-refresh-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.users-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* 加载中：刷新图标旋转 */
+.users-refresh-btn.loading svg {
+  animation: users-spin 0.8s linear infinite;
 }
 
 /* 搜索输入框：与知识库页搜索框同规格 */
@@ -667,7 +741,8 @@ function handleDeleted(): void {
   .users-icon-btn,
   .users-search,
   .users-search-clear,
-  .users-loading-spinner {
+  .users-loading-spinner,
+  .users-refresh-btn {
     transition: none !important;
     animation: none !important;
   }

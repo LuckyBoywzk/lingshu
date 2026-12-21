@@ -6,12 +6,14 @@ import com.xiaokan.knowledge.dto.FileUploadResult;
 import com.xiaokan.knowledge.service.FileStorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.DeleteBucketRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -29,7 +31,7 @@ public class DefaultFileStorageService implements FileStorageService {
 
     private final S3Client s3Client;
 
-    @org.springframework.beans.factory.annotation.Value("${rustfs.url}")
+    @Value("${rustfs.url}")
     private String rustfsUrl;
 
     @Override
@@ -38,8 +40,19 @@ public class DefaultFileStorageService implements FileStorageService {
             s3Client.createBucket(CreateBucketRequest.builder().bucket(bucketName).build());
             log.info("创建 RustFS 桶成功：{}", bucketName);
         } catch (AwsServiceException | SdkClientException e) {
-            log.error("创建 RustFS 桶失败,原因:{}", e.getMessage());
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), e.getMessage());
+            log.error("创建 RustFS 桶失败，原因:{}", e.getMessage());
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "创建 RustFS 桶失败");
+        }
+    }
+
+    @Override
+    public void deleteBucket(String bucketName) {
+        try {
+            s3Client.deleteBucket(DeleteBucketRequest.builder().bucket(bucketName).build());
+            log.info("删除 RustFS 桶成功:{}", bucketName);
+        } catch (AwsServiceException | SdkClientException e) {
+            log.error("删除 RustFS 桶失败，原因:{}", e.getMessage());
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "删除 RustFS 桶失败");
         }
     }
 
