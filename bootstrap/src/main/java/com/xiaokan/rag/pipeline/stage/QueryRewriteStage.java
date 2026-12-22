@@ -1,7 +1,10 @@
 package com.xiaokan.rag.pipeline.stage;
 
+import com.xiaokan.rag.core.rewrite.QueryRewriteResult;
+import com.xiaokan.rag.core.rewrite.QueryRewriteService;
 import com.xiaokan.rag.pipeline.ChatPipelineContext;
 import com.xiaokan.rag.pipeline.ChatPipelineStage;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -15,7 +18,10 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Order(300)
 @Component
+@RequiredArgsConstructor
 public class QueryRewriteStage implements ChatPipelineStage {
+
+    private final QueryRewriteService queryRewriteService;
 
     @Override
     public String name() {
@@ -24,6 +30,7 @@ public class QueryRewriteStage implements ChatPipelineStage {
 
     @Override
     public void execute(ChatPipelineContext ctx) {
-        // TODO: LLM 查询改写与子问题分割，ctx.setRewrittenQuery(...) / ctx.setSubQuestions(...)
+        QueryRewriteResult result = queryRewriteService.rewrite(ctx.getUserMessage(), ctx.getMemory());
+        ctx.setQueryRewriteResult(result);
     }
 }

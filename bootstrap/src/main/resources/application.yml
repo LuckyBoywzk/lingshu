@@ -88,3 +88,8 @@ mineru:
   language: ch
   concurrency-limit: 8
   max-wait-seconds: 30
+
+# llm 查询改写开关
+llm:
+  question:
+    split: true

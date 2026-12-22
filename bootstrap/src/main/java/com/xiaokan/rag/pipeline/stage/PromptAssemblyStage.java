@@ -49,7 +49,7 @@ public class PromptAssemblyStage implements ChatPipelineStage {
         }
 
         // 有改写结果用改写结果，否则用用户原始输入
-        String query = ctx.getRewrittenQuery() != null ? ctx.getRewrittenQuery() : ctx.getUserMessage();
+        String query = ctx.getQueryRewriteResult() != null ? ctx.getQueryRewriteResult().rewriteQuestion() : ctx.getUserMessage();
         builder.addMessage(ChatMessage.user(query));
 
         ctx.setChatRequest(builder.build());

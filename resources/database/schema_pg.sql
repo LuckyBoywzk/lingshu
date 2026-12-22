@@ -185,3 +185,28 @@ COMMENT ON COLUMN "t_vector".embedding        IS '向量（全局统一维度102
 
 CREATE INDEX "idx_vector_kb_id" ON "t_vector" ("knowledge_base_id");
 CREATE INDEX "idx_vector_hnsw" ON "t_vector" USING hnsw ("embedding" vector_cosine_ops);
+
+-- 术语归一化字典表
+CREATE TABLE "t_term_dict" (
+    id            VARCHAR(32)  PRIMARY KEY,
+    standard_term VARCHAR(128) NOT NULL,
+    source        VARCHAR(128) NOT NULL,
+    priority      INT          NOT NULL DEFAULT 0,
+    status        INT          NOT NULL DEFAULT 1,
+    create_time   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted       INT          NOT NULL DEFAULT 0
+);
+COMMENT ON TABLE  "t_term_dict"               IS '术语归一化字典表（查询改写：source词命中后归一化为standard_term）';
+COMMENT ON COLUMN "t_term_dict".id            IS '主键ID（雪花算法生成）';
+COMMENT ON COLUMN "t_term_dict".standard_term IS '标准术语（归一化后的目标词）';
+COMMENT ON COLUMN "t_term_dict".source        IS '来源词（用户输入中出现的原始词/同义词/缩写/黑话）';
+COMMENT ON COLUMN "t_term_dict".priority      IS '匹配优先级（同一source命中多条时按此字段取舍，越大越优先）';
+COMMENT ON COLUMN "t_term_dict".status        IS '状态(1启用/0停用，停用不参与改写)';
+COMMENT ON COLUMN "t_term_dict".create_time   IS '创建时间';
+COMMENT ON COLUMN "t_term_dict".update_time   IS '更新时间';
+COMMENT ON COLUMN "t_term_dict".deleted       IS '删除标志';
+
+-- 同一来源词仅允许一条映射记录
+CREATE UNIQUE INDEX "uk_term_dict_source" ON "t_term_dict" ("source");
+CREATE INDEX "idx_term_dict_standard_term" ON "t_term_dict" ("standard_term");

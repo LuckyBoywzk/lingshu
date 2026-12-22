@@ -2,6 +2,7 @@ package com.xiaokan.rag.pipeline;
 
 import com.xiaokan.llm.model.ChatMessage;
 import com.xiaokan.llm.model.ChatRequest;
+import com.xiaokan.rag.core.rewrite.QueryRewriteResult;
 import com.xiaokan.rag.sse.ChatSseSender;
 import com.xiaokan.rag.task.GenerationTask;
 import lombok.Builder;
@@ -79,16 +80,10 @@ public class ChatPipelineContext {
     private List<ChatMessage> memory;
 
     /**
-     * 查询改写结果（QueryRewriteStage 产出）
+     * 查询重写结果（QueryRewriteStage 产出）
      */
     @Setter
-    private String rewrittenQuery;
-
-    /**
-     * 子问题分割结果（QueryRewriteStage 产出）
-     */
-    @Setter
-    private List<String> subQuestions;
+    private QueryRewriteResult queryRewriteResult;
 
     /**
      * 意图识别结果（IntentStage 产出）
