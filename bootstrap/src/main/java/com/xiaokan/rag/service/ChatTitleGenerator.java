@@ -3,6 +3,8 @@ package com.xiaokan.rag.service;
 import com.xiaokan.llm.ChatClient;
 import com.xiaokan.llm.model.ChatMessage;
 import com.xiaokan.llm.model.ChatRequest;
+import com.xiaokan.rag.core.prompt.PromptConstant;
+import com.xiaokan.rag.core.prompt.PromptLoadService;
 import com.xiaokan.rag.properties.ChatProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +31,7 @@ public class ChatTitleGenerator {
 
     private final ChatClient chatClient;
     private final ChatProperties chatProperties;
+    private final PromptLoadService promptLoadService;
 
     /**
      * 生成会话标题
@@ -38,13 +41,12 @@ public class ChatTitleGenerator {
      * @return 生成的标题；生成失败时返回兜底标题
      */
     public String generateTitle(String answer, String fallbackTitle) {
+        String systemPrompt = promptLoadService.load(PromptConstant.TITLE_GENERATION);
         try {
             ChatRequest request = ChatRequest.builder()
                     .model(chatProperties.getModel())
                     .temperature(0.3)
-                    .addMessage(ChatMessage.system(
-                            "你是会话标题生成器，根据用户提供的内容生成一个不超过10字的标题。" +
-                                    "直接输出标题本身，不要任何解释、引号或标点符号。"))
+                    .addMessage(ChatMessage.system(systemPrompt))
                     .addMessage(ChatMessage.user(truncate(answer)))
                     .build();
             String title = chatClient.complete(request).trim();
