@@ -1,10 +1,11 @@
 package com.xiaokan.user.service.impl;
 
+import com.xiaokan.error.ClientException;
+import com.xiaokan.error.ServiceException;
+import com.xiaokan.error.BaseErrorCode;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
 import com.xiaokan.user.controller.request.AddUserRequest;
 import com.xiaokan.user.controller.request.UpdateUserRequest;
 import com.xiaokan.user.controller.request.UserPageRequest;
@@ -26,7 +27,7 @@ public class UserServiceImpl implements UserService {
     public UserVO getUserInfo(String userId) {
         UserDO user = userMapper.selectById(userId);
         if (user == null) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+            throw new ClientException("登录状态异常，请重新登录", BaseErrorCode.NOT_LOGIN);
         }
         return UserVO.builder()
                 .id(user.getId())
@@ -63,13 +64,13 @@ public class UserServiceImpl implements UserService {
     @Override
     public void addUser(AddUserRequest addUserRequest) {
         if (addUserRequest.getUsername() == null || addUserRequest.getUsername().isBlank()) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "用户名不能为空");
+            throw new ClientException("用户名不能为空");
         }
         if (addUserRequest.getPassword() == null || addUserRequest.getPassword().isBlank()) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "密码不能为空");
+            throw new ClientException("密码不能为空");
         }
         if (addUserRequest.getRole() == null || addUserRequest.getRole().isBlank()) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "角色不能为空");
+            throw new ClientException("角色不能为空");
         }
 
         UserDO user = new UserDO();
@@ -78,7 +79,7 @@ public class UserServiceImpl implements UserService {
         user.setRole(addUserRequest.getRole());
         int row = userMapper.insert(user);
         if (row < 1) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+            throw new ServiceException("用户保存失败");
         }
     }
 
@@ -86,19 +87,19 @@ public class UserServiceImpl implements UserService {
     public void updateUser(String id, UpdateUserRequest updateUserRequest) {
         UserDO user = userMapper.selectById(id);
         if (user == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "用户不存在");
+            throw new ClientException("用户不存在");
         }
         if (updateUserRequest.getPassword() == null || updateUserRequest.getPassword().isBlank()) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "密码不能为空");
+            throw new ClientException("密码不能为空");
         }
         if (updateUserRequest.getRole() == null || updateUserRequest.getRole().isBlank()) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "角色不能为空");
+            throw new ClientException("角色不能为空");
         }
         user.setPassword(PwdUtils.slatPassword(updateUserRequest.getPassword()));
         user.setRole(updateUserRequest.getRole());
         int row = userMapper.updateById(user);
         if (row < 1) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+            throw new ServiceException("用户更新失败");
         }
     }
 
@@ -106,11 +107,11 @@ public class UserServiceImpl implements UserService {
     public void deleteUser(String id) {
         UserDO user = userMapper.selectById(id);
         if (user == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "用户不存在");
+            throw new ClientException("用户不存在");
         }
         int row = userMapper.deleteById(id);
         if (row < 1) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+            throw new ServiceException("用户删除失败");
         }
     }
 }

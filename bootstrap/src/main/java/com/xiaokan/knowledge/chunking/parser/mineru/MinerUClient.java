@@ -1,10 +1,9 @@
 package com.xiaokan.knowledge.chunking.parser.mineru;
 
+import com.xiaokan.error.RemoteException;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -93,10 +92,10 @@ public class MinerUClient {
      */
     public void uploadFile(String uploadUrl, byte[] content) {
         if (uploadUrl == null || uploadUrl.isBlank()) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "uploadUrl 不能为空");
+            throw new RemoteException("uploadUrl 不能为空");
         }
         if (content == null || content.length == 0) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "上传字节不能为空");
+            throw new RemoteException("上传字节不能为空");
         }
         // 预签名 PUT：body 无 Content-Type，不加 Authorization
         Request httpRequest = new Request.Builder()
@@ -106,12 +105,12 @@ public class MinerUClient {
         try (Response response = httpClient.newCall(httpRequest).execute()) {
             if (!response.isSuccessful()) {
                 String body = readBodySafe(response);
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+                throw new RemoteException(
                         "MinerU uploadFile 失败 code=" + response.code() + " body=" + body);
             }
             log.info("MinerU 文件上传成功 size={}", content.length);
         } catch (IOException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "MinerU uploadFile 网络异常: " + e.getMessage());
+            throw new RemoteException("MinerU uploadFile 网络异常: " + e.getMessage());
         }
     }
 
@@ -121,7 +120,7 @@ public class MinerUClient {
     public MinerUStatus queryResult(String batchId) {
         requireApiKey();
         if (batchId == null || batchId.isBlank()) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "batchId 不能为空");
+            throw new RemoteException("batchId 不能为空");
         }
 
         // MinerU v4 按 batch_id 查询结果：batch_id 是路径段（/extract-results/batch/{batch_id}），不是查询参数
@@ -154,22 +153,22 @@ public class MinerUClient {
      */
     public byte[] downloadZip(String zipUrl) {
         if (zipUrl == null || zipUrl.isBlank()) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "zipUrl 不能为空");
+            throw new RemoteException("zipUrl 不能为空");
         }
         Request httpRequest = new Request.Builder().url(zipUrl).get().build();
         try (Response response = httpClient.newCall(httpRequest).execute()) {
             if (!response.isSuccessful()) {
                 String body = readBodySafe(response);
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+                throw new RemoteException(
                         "MinerU downloadZip 失败 code=" + response.code() + " body=" + body);
             }
             ResponseBody body = response.body();
             if (body == null) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "MinerU downloadZip 响应体为空");
+                throw new RemoteException("MinerU downloadZip 响应体为空");
             }
             return body.bytes();
         } catch (IOException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "MinerU downloadZip 网络异常: " + e.getMessage());
+            throw new RemoteException("MinerU downloadZip 网络异常: " + e.getMessage());
         }
     }
 
@@ -177,7 +176,7 @@ public class MinerUClient {
 
     private void requireApiKey() {
         if (properties.getApiKey() == null || properties.getApiKey().isBlank()) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+            throw new RemoteException(
                     "MinerU api-key 未配置，请设置 mineru.api-key 或环境变量 MINERU_API_KEY");
         }
     }
@@ -203,17 +202,17 @@ public class MinerUClient {
         try (Response response = httpClient.newCall(request).execute()) {
             String body = readBodySafe(response);
             if (!response.isSuccessful()) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+                throw new RemoteException(
                         String.format("MinerU %s HTTP 异常 code=%d, body=%s", opName, response.code(), body));
             }
             try {
                 return JSONUtil.parseObj(body);
             } catch (Exception e) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+                throw new RemoteException(
                         "MinerU " + opName + " 响应非 JSON: " + body);
             }
         } catch (IOException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+            throw new RemoteException(
                     "MinerU " + opName + " 网络异常: " + e.getMessage());
         }
     }
@@ -227,13 +226,13 @@ public class MinerUClient {
         int code = root.getInt("code", -1);
         if (code != 0) {
             String msg = root.getStr("msg", "unknown");
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+            throw new RemoteException(
                     String.format("MinerU %s 业务异常 code=%d msg=%s", opName, code, msg));
         }
     }
 
-    private BusinessException parseError(String detail, JSONObject root) {
-        return new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+    private RemoteException parseError(String detail, JSONObject root) {
+        return new RemoteException(
                 "MinerU " + detail + ", body=" + root);
     }
 

@@ -15,9 +15,9 @@ public class Result<T> implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 响应码
+     * 响应码（"0" 表示成功）
      */
-    private Integer code;
+    private String code;
 
     /**
      * 响应信息
@@ -32,7 +32,7 @@ public class Result<T> implements Serializable {
     public Result() {
     }
 
-    public Result(Integer code, String msg, T data) {
+    public Result(String code, String msg, T data) {
         this.code = code;
         this.msg = msg;
         this.data = data;

@@ -1,10 +1,10 @@
 package com.xiaokan.rag.controller;
 
+import com.xiaokan.error.ClientException;
+import com.xiaokan.error.BaseErrorCode;
 import com.xiaokan.common.Result;
 import com.xiaokan.common.Results;
 import com.xiaokan.common.UserContext;
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
 import com.xiaokan.rag.controller.vo.MessageVO;
 import com.xiaokan.rag.dao.entity.ConversationDO;
 import com.xiaokan.rag.dao.entity.MessageDO;
@@ -79,10 +79,10 @@ public class MessageController {
     private void checkOwnership(String conversationId) {
         ConversationDO conversation = conversationService.get(conversationId);
         if (conversation == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND);
+            throw new ClientException("会话不存在");
         }
         if (!UserContext.getUserId().equals(conversation.getUserId())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
+            throw new ClientException("无权访问该会话", BaseErrorCode.NO_PERMISSION);
         }
     }
 }

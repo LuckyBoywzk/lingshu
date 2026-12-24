@@ -1,7 +1,7 @@
 package com.xiaokan.knowledge.chunking.parser;
 
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
+import com.xiaokan.error.ClientException;
+import com.xiaokan.error.AbstractException;
 import com.xiaokan.knowledge.chunking.parser.excel.ExcelTableNormalizer;
 import com.xiaokan.knowledge.chunking.parser.model.Block;
 import com.xiaokan.knowledge.chunking.parser.model.HeadingBlock;
@@ -76,11 +76,11 @@ public class ExcelDocumentParser implements DocumentParser {
                 Sheet sheet = workbook.getSheetAt(i);
                 blocks.addAll(buildSheetBlocks(sheet, sourceFile, headerRows, formatter, evaluator));
             }
-        } catch (BusinessException e) {
+        } catch (AbstractException e) {
             throw e;
         } catch (Exception e) {
             log.error("Excel 解析失败，文件大小: {} bytes", content.length, e);
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "Excel 解析失败: " + e.getMessage());
+            throw new ClientException("Excel 解析失败: " + e.getMessage(), e);
         }
 
         return ParsedDocument.of(blocks, Map.of(

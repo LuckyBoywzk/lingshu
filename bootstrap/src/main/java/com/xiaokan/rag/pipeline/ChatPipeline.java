@@ -1,6 +1,6 @@
 package com.xiaokan.rag.pipeline;
 
-import com.xiaokan.error.ErrorCode;
+import com.xiaokan.error.BaseErrorCode;
 import com.xiaokan.rag.sse.ChatEventType;
 import com.xiaokan.rag.sse.payload.ErrorEvent;
 import lombok.RequiredArgsConstructor;
@@ -42,14 +42,17 @@ public class ChatPipeline {
                     stage.execute(ctx);
                 } catch (Exception e) {
                     handleStageFailure(ctx, stage, e);
-                    return;
+                    // 仅必需阶段失败终止管道；可选阶段失败降级继续下一个阶段
+                    if (stage.required()) {
+                        return;
+                    }
                 }
             }
         } catch (Exception e) {
             // 阶段失败处理本身出错的最后兜底，避免虚拟线程静默死亡导致连接悬挂
             log.error("管道编排兜底异常 conversationId={}", ctx.getConversationId(), e);
             ctx.getSender().send(ChatEventType.ERROR, ErrorEvent.builder()
-                    .code(ErrorCode.INTERNAL_ERROR.getCode())
+                    .code(BaseErrorCode.SERVICE_ERROR.getCode())
                     .message("生成失败，请稍后重试")
                     .build());
             ctx.getSender().complete();
@@ -64,7 +67,7 @@ public class ChatPipeline {
             log.error("必需管道阶段失败 conversationId={} stage={}",
                     ctx.getConversationId(), stage.name(), e);
             ctx.getSender().send(ChatEventType.ERROR, ErrorEvent.builder()
-                    .code(ErrorCode.INTERNAL_ERROR.getCode())
+                    .code(BaseErrorCode.SERVICE_ERROR.getCode())
                     .message("生成失败，请稍后重试")
                     .build());
             ctx.getSender().complete();

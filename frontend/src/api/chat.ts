@@ -32,9 +32,9 @@ export interface CanceledEvent {
   messageId: string
 }
 
-/** error 事件 payload */
+/** error 事件 payload（code 为后端字符串错误码，如 "B000001"） */
 export interface ErrorEvent {
-  code: number
+  code: string
   message: string
 }
 

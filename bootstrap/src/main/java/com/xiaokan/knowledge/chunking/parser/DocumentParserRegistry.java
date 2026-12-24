@@ -1,7 +1,6 @@
 package com.xiaokan.knowledge.chunking.parser;
 
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
+import com.xiaokan.error.ClientException;
 import com.xiaokan.knowledge.enums.FileType;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -53,7 +52,7 @@ public class DocumentParserRegistry {
     public DocumentParser require(FileType fileType) {
         DocumentParser parser = registry.get(fileType);
         if (parser == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(),
+            throw new ClientException(
                     "不支持的文件类型：" + fileType.getValue() + "，暂无对应解析器");
         }
         return parser;

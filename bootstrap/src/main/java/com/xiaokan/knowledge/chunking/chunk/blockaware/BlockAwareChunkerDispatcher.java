@@ -1,7 +1,6 @@
 package com.xiaokan.knowledge.chunking.chunk.blockaware;
 
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
+import com.xiaokan.error.ServiceException;
 import com.xiaokan.knowledge.chunking.chunk.model.Chunk;
 import com.xiaokan.knowledge.chunking.chunk.model.ChunkAssembler;
 import com.xiaokan.knowledge.chunking.chunk.model.ChunkBudget;
@@ -71,7 +70,7 @@ public class BlockAwareChunkerDispatcher {
     private List<ChunkDraft> chunkOne(Block block, ChunkContext ctx) {
         BlockChunker<Block> chunker = (BlockChunker<Block>) registry.get(block.getClass());
         if (chunker == null) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+            throw new ServiceException(
                     "没有 chunker 认领 Block 类型：" + block.getClass().getName());
         }
         return chunker.chunk(block, ctx);

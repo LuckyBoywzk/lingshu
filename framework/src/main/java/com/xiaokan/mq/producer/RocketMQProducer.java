@@ -1,7 +1,6 @@
 package com.xiaokan.mq.producer;
 
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
+import com.xiaokan.error.RemoteException;
 import com.xiaokan.mq.MessageWrapper;
 import cn.hutool.json.JSONUtil;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +30,7 @@ public class RocketMQProducer implements MessageQueueProducer {
             rocketMQTemplate.syncSend(topic, payload);
         } catch (Exception e) {
             log.error("消息发送失败：{}", e.getMessage());
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), e.getMessage());
+            throw new RemoteException("消息发送失败", e);
         }
     }
 }

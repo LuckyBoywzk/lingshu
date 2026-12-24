@@ -1,12 +1,11 @@
 package com.xiaokan.knowledge.service.impl;
 
+import com.xiaokan.error.ClientException;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiaokan.common.UserContext;
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
 import com.xiaokan.knowledge.controller.request.CreateKnowledgeRequest;
 import com.xiaokan.knowledge.controller.request.KnowledgePageRequest;
 import com.xiaokan.knowledge.controller.request.UpdateKnowledgeRequest;
@@ -35,13 +34,13 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     @Override
     public String create(CreateKnowledgeRequest request) {
         if (StrUtil.isBlank(request.getName())) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "名称不能为空");
+            throw new ClientException("名称不能为空");
         }
         if (StrUtil.isBlank(request.getEmbeddingModel())) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "嵌入模型标识不能为空");
+            throw new ClientException("嵌入模型标识不能为空");
         }
         if (StrUtil.isBlank(request.getCollectionName())) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "Collection 名称不能为空");
+            throw new ClientException("Collection 名称不能为空");
         }
 
         String name = request.getName().replaceAll("\\s+", "");
@@ -53,7 +52,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         );
 
         if (count > 0) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "知识库已存在");
+            throw new ClientException("知识库已存在");
         }
 
         KnowledgeBaseDO kbDO = KnowledgeBaseDO.builder()
@@ -101,7 +100,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     public KnowledgeVO getInfo(String id) {
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(id);
         if (kbDO == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "知识库不存在");
+            throw new ClientException("知识库不存在");
         }
 
         return KnowledgeVO.builder()
@@ -120,7 +119,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     public void rename(String id, UpdateKnowledgeRequest request) {
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(id);
         if (kbDO == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "知识库不存在");
+            throw new ClientException("知识库不存在");
         }
 
         String name = request.getName().replaceAll("\\s+", "");
@@ -130,7 +129,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
                         .eq(KnowledgeBaseDO::getDeleted, 0)
         );
         if (count > 0) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "知识库名称重复");
+            throw new ClientException("知识库名称重复");
         }
 
         kbDO.setName(name);
@@ -142,7 +141,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     public void delete(String id) {
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(id);
         if (kbDO == null) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "知识库不存在");
+            throw new ClientException("知识库不存在");
         }
 
         int docCount = Math.toIntExact(documentMapper.selectCount(
@@ -150,7 +149,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
                         .eq(DocumentDO::getKnowledgeBaseId, kbDO.getId())
         ));
         if (docCount > 0) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "知识库内还有文档存在，无法进行删除");
+            throw new ClientException("知识库内还有文档存在，无法进行删除");
         }
         // 删除知识库
         knowledgeBaseMapper.deleteById(id);

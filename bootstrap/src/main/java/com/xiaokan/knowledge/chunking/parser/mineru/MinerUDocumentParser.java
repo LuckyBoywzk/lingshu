@@ -1,7 +1,6 @@
 package com.xiaokan.knowledge.chunking.parser.mineru;
 
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
+import com.xiaokan.error.RemoteException;
 import com.xiaokan.knowledge.chunking.parser.DocumentParser;
 import com.xiaokan.knowledge.chunking.parser.ParserType;
 import com.xiaokan.knowledge.chunking.parser.model.ParsedDocument;
@@ -92,19 +91,19 @@ public class MinerUDocumentParser implements DocumentParser {
     @Override
     public ParsedDocument parseStructured(byte[] content, Map<String, Object> options) {
         if (content == null || content.length == 0) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "MinerU 解析输入字节为空");
+            throw new RemoteException("MinerU 解析输入字节为空");
         }
 
         boolean acquired = false;
         try {
             acquired = parseSemaphore.tryAcquire(properties.getMaxWaitSeconds(), TimeUnit.SECONDS);
             if (!acquired) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "MinerU 解析任务过多，请稍后重试");
+                throw new RemoteException("MinerU 解析任务过多，请稍后重试");
             }
             return doParseStructured(content, options);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "MinerU 获取解析许可被中断");
+            throw new RemoteException("MinerU 获取解析许可被中断");
         } finally {
             if (acquired) {
                 parseSemaphore.release();
@@ -137,16 +136,16 @@ public class MinerUDocumentParser implements DocumentParser {
                     .get(properties.getTimeoutSeconds() + 30, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "MinerU 等待被中断 batchId=" + ticket.batchId());
+            throw new RemoteException("MinerU 等待被中断 batchId=" + ticket.batchId());
         } catch (java.util.concurrent.ExecutionException e) {
             Throwable cause = e.getCause();
             if (cause instanceof RuntimeException re) {
                 throw re;
             }
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+            throw new RemoteException(
                     "MinerU 等待异常 batchId=" + ticket.batchId() + ": " + cause.getMessage());
         } catch (java.util.concurrent.TimeoutException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+            throw new RemoteException(
                     "MinerU 等待超时(包含调度缓冲) batchId=" + ticket.batchId());
         }
 

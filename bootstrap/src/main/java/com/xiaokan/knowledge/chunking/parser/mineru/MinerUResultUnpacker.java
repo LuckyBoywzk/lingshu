@@ -1,7 +1,6 @@
 package com.xiaokan.knowledge.chunking.parser.mineru;
 
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
+import com.xiaokan.error.RemoteException;
 import com.xiaokan.knowledge.chunking.parser.model.AssetRef;
 import com.xiaokan.knowledge.chunking.parser.model.Block;
 import com.xiaokan.knowledge.chunking.parser.model.CodeBlock;
@@ -86,12 +85,12 @@ public class MinerUResultUnpacker {
      */
     public ParsedDocument unpack(byte[] zipBytes, String sourceFile, String documentId, String bucketName) {
         if (zipBytes == null || zipBytes.length == 0) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "MinerU zip 字节为空");
+            throw new RemoteException("MinerU zip 字节为空");
         }
 
         ZipContents contents = readZip(zipBytes);
         if (contents.markdown() == null) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "MinerU zip 中未找到 markdown 文件");
+            throw new RemoteException("MinerU zip 中未找到 markdown 文件");
         }
 
         // 上传所有图片，得 {zip 内路径 → 可访问 URL} 映射
@@ -136,7 +135,7 @@ public class MinerUResultUnpacker {
                 }
             }
         } catch (IOException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "MinerU zip 解压失败: " + e.getMessage());
+            throw new RemoteException("MinerU zip 解压失败: " + e.getMessage());
         }
         return new ZipContents(markdown, images);
     }

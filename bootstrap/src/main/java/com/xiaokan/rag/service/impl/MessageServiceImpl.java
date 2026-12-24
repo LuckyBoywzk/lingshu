@@ -1,9 +1,8 @@
 package com.xiaokan.rag.service.impl;
 
+import com.xiaokan.error.ClientException;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.xiaokan.common.UserContext;
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
 import com.xiaokan.llm.model.ChatMessage;
 import com.xiaokan.llm.model.Role;
 import com.xiaokan.rag.dao.entity.MessageDO;
@@ -114,7 +113,7 @@ public class MessageServiceImpl implements MessageService {
     private void toggleFeedback(String messageId, int type) {
         MessageDO messageDO = messageMapper.selectById(messageId);
         if (messageDO == null) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "消息不存在");
+            throw new ClientException("消息不存在");
         }
 
         // 同一用户对同一消息仅一条反馈记录（uk_feedback_message_user 唯一索引保证）

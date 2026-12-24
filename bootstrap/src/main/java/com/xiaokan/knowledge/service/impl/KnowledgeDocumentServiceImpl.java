@@ -1,12 +1,12 @@
 package com.xiaokan.knowledge.service.impl;
 
+import com.xiaokan.error.ClientException;
+import com.xiaokan.error.ServiceException;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
 import com.xiaokan.knowledge.chunking.chunk.ChunkingService;
 import com.xiaokan.knowledge.chunking.chunk.model.Chunk;
 import com.xiaokan.knowledge.chunking.chunk.model.ChunkBudget;
@@ -17,7 +17,6 @@ import com.xiaokan.knowledge.controller.request.DocumentUploadRequest;
 import com.xiaokan.knowledge.controller.vo.DocumentVO;
 import com.xiaokan.knowledge.dao.entity.DocumentChunkDO;
 import com.xiaokan.knowledge.dao.mapper.DocumentChunkMapper;
-import com.xiaokan.knowledge.dao.mapper.VectorMapper;
 import com.xiaokan.knowledge.dto.FileUploadResult;
 import com.xiaokan.knowledge.dao.entity.DocumentDO;
 import com.xiaokan.knowledge.dao.entity.KnowledgeBaseDO;
@@ -66,7 +65,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     public DocumentVO upload(String kbId, MultipartFile file, DocumentUploadRequest request) {
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(kbId);
         if (kbDO == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "知识库不存在，无法上传");
+            throw new ClientException("知识库不存在，无法上传");
         }
 
         FileType fileType;
@@ -76,10 +75,10 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             String detectedContentType = TIKA.detect(is, originalFilename);
             fileType = FileType.fromMimeType(detectedContentType);
         } catch (IOException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "文件类型校验失败");
+            throw new ServiceException("文件类型校验失败");
         }
         if (fileType == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "不支持的文件类型");
+            throw new ClientException("不支持的文件类型");
         }
 
         // 上传文件
@@ -118,7 +117,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     public void startChunk(String docId) {
         DocumentDO docDO = documentMapper.selectById(docId);
         if (docDO == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "文档不存在");
+            throw new ClientException("文档不存在");
         }
         // CAS 状态流转：processing 中的文档拒绝重复触发（pending/failed/completed 均允许重新分块）
         int updated = documentMapper.update(null,
@@ -127,7 +126,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                         .eq(DocumentDO::getId, docId)
                         .ne(DocumentDO::getStatus, ChunkStatus.PROCESSING.getValue()));
         if (updated == 0) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "文档正在分块处理中，请勿重复触发");
+            throw new ClientException("文档正在分块处理中，请勿重复触发");
         }
 
         messageQueueProducer.send(topic, docId);
@@ -160,11 +159,11 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     private void runChunkTask(DocumentDO docDO) {
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(docDO.getKnowledgeBaseId());
         if (kbDO == null) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "所属知识库不存在 docId=" + docDO.getId());
+            throw new ServiceException("所属知识库不存在 docId=" + docDO.getId());
         }
         FileType fileType = FileType.fromValue(docDO.getFileType());
         if (fileType == null) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "不支持的文件类型 " + docDO.getFileType());
+            throw new ServiceException("不支持的文件类型 " + docDO.getFileType());
         }
 
         // 1. 拉源文件字节
@@ -296,11 +295,11 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     public void deleteDocument(String id) {
         DocumentDO docDO = documentMapper.selectById(id);
         if (docDO == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "文档不存在，无法进行删除");
+            throw new ClientException("文档不存在，无法进行删除");
         }
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(docDO.getKnowledgeBaseId());
         if (kbDO == null) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "知识库数据异常，无法进行删除");
+            throw new ServiceException("知识库数据异常，无法进行删除");
         }
 
         // 删除文档向量数据

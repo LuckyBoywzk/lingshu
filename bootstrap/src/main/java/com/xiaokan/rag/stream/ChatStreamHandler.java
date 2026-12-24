@@ -1,12 +1,11 @@
 package com.xiaokan.rag.stream;
 
-import com.xiaokan.error.ErrorCode;
+import com.xiaokan.error.BaseErrorCode;
 import com.xiaokan.llm.model.ChatChunk;
 import com.xiaokan.llm.model.Usage;
 import com.xiaokan.llm.streaming.ChatStreamListener;
 import com.xiaokan.rag.dao.entity.ConversationDO;
 import com.xiaokan.rag.enums.ConversationStatus;
-import com.xiaokan.rag.service.ChatTitleGenerator;
 import com.xiaokan.rag.service.ConversationService;
 import com.xiaokan.rag.service.MessageService;
 import com.xiaokan.rag.sse.ChatEventType;
@@ -194,7 +193,7 @@ public class ChatStreamHandler {
         conversationService.update(conversation);
 
         handle.getSender().send(ChatEventType.ERROR, ErrorEvent.builder()
-                .code(ErrorCode.INTERNAL_ERROR.getCode())
+                .code(BaseErrorCode.SERVICE_ERROR.getCode())
                 .message("生成失败，请稍后重试")
                 .build());
         cleanup(handle);

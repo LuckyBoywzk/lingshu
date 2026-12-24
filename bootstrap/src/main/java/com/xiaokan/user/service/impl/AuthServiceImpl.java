@@ -1,9 +1,8 @@
 package com.xiaokan.user.service.impl;
 
+import com.xiaokan.error.ClientException;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
 import com.xiaokan.user.controller.request.LoginRequest;
 import com.xiaokan.user.dao.entity.UserDO;
 import com.xiaokan.user.controller.vo.LoginVO;
@@ -24,10 +23,10 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public LoginVO login(LoginRequest loginRequest) {
         if (loginRequest.getUsername().isBlank()) {
-            throw new BusinessException(ErrorCode.USERNAME_OR_PASSWORD_ERROR);
+            throw new ClientException("用户名或密码错误");
         }
         if (loginRequest.getPassword().isBlank()) {
-            throw new BusinessException(ErrorCode.USERNAME_OR_PASSWORD_ERROR);
+            throw new ClientException("用户名或密码错误");
         }
 
         UserDO user = userMapper.selectOne(
@@ -36,11 +35,11 @@ public class AuthServiceImpl implements AuthService {
                         .eq(UserDO::getDeleted, 0)
         );
         if (user == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "用户不存在");
+            throw new ClientException("用户不存在");
         }
         String password = PwdUtils.slatPassword(loginRequest.getPassword());
         if (!user.getPassword().equals(password)) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "密码错误");
+            throw new ClientException("密码错误");
         }
 
         StpUtil.login(user.getId());

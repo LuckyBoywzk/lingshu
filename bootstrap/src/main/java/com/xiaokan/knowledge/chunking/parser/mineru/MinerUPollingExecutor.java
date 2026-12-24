@@ -1,7 +1,6 @@
 package com.xiaokan.knowledge.chunking.parser.mineru;
 
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
+import com.xiaokan.error.RemoteException;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -15,7 +14,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -57,7 +55,7 @@ public class MinerUPollingExecutor {
     public CompletableFuture<MinerUStatus> submitAndAwait(String batchId, Duration timeout) {
         if (batchId == null || batchId.isBlank()) {
             CompletableFuture<MinerUStatus> failed = new CompletableFuture<>();
-            failed.completeExceptionally(new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "batchId 不能为空"));
+            failed.completeExceptionally(new RemoteException("batchId 不能为空"));
             return failed;
         }
 
@@ -94,18 +92,18 @@ public class MinerUPollingExecutor {
             if (status.completed()) {
                 complete(future, status, holder);
             } else if (status.failed()) {
-                completeExceptionally(future, new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+                completeExceptionally(future, new RemoteException(
                         "MinerU 任务失败 batchId=" + batchId + " err=" + status.errorMessage()), holder);
             } else if (Instant.now().isAfter(deadline)) {
                 completeExceptionally(future,
-                        new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "MinerU 任务超时 batchId=" + batchId), holder);
+                        new RemoteException("MinerU 任务超时 batchId=" + batchId), holder);
             }
         } catch (Exception e) {
             // 瞬时网络错误不立即终止，等下一轮重试；超时由 deadline 检查兜底
             log.warn("MinerU 轮询临时异常 batchId={}: {}", batchId, e.getMessage());
             if (Instant.now().isAfter(deadline)) {
                 completeExceptionally(future,
-                        new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(),
+                        new RemoteException(
                                 "MinerU 轮询持续失败到超时 batchId=" + batchId + ": " + e.getMessage()), holder);
             }
         }

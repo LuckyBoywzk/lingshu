@@ -1,9 +1,8 @@
 package com.xiaokan.rag.service.impl;
 
+import com.xiaokan.error.ClientException;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.xiaokan.common.UserContext;
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
 import com.xiaokan.rag.dao.entity.ConversationDO;
 import com.xiaokan.rag.dao.mapper.ConversationMapper;
 import com.xiaokan.rag.service.ChatTitleGenerator;
@@ -53,7 +52,7 @@ public class ConversationServiceImpl implements ConversationService {
     public void delete(String conversationId) {
         int row = conversationMapper.deleteById(conversationId);
         if (row <= 0) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+            throw new ClientException("会话不存在");
         }
     }
 

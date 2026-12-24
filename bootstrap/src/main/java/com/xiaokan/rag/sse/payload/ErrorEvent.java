@@ -13,7 +13,7 @@ public class ErrorEvent {
     /**
      * 错误码
      */
-    private final Integer code;
+    private final String code;
 
     /**
      * 错误信息

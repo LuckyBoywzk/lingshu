@@ -1,7 +1,6 @@
 package com.xiaokan.knowledge.chunking.parser;
 
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
+import com.xiaokan.error.ClientException;
 import com.xiaokan.knowledge.chunking.parser.model.Block;
 import com.xiaokan.knowledge.chunking.parser.model.ParagraphBlock;
 import com.xiaokan.knowledge.chunking.parser.model.ParsedDocument;
@@ -48,7 +47,7 @@ public class TikaDocumentParser implements DocumentParser {
             text = TIKA.parseToString(is).strip();
         } catch (Exception e) {
             log.error("Tika 结构化解析失败，options: {}", options, e);
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "文档解析失败: " + e.getMessage());
+            throw new ClientException("文档解析失败: " + e.getMessage(), e);
         }
 
         Provenance prov = Provenance.ofFile(extractSourceFile(options));

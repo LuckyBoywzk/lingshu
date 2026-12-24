@@ -5,21 +5,21 @@ import axios from 'axios'
 import { clearSession } from '@/auth/session'
 import { openLoginModal } from '@/auth/loginModal'
 
-/** 与后端 com.xiaokan.common.Result 对齐的统一响应结构 */
+/** 与后端 com.xiaokan.common.Result 对齐的统一响应结构（code 为字符串错误码，"0" 表示成功） */
 interface Result<T = unknown> {
-  code: number
+  code: string
   msg: string
   data: T
 }
 
-const SUCCESS_CODE = 200
-const UNAUTHORIZED_CODE = 401
+const SUCCESS_CODE = '0'
+const UNAUTHORIZED_CODE = 'A010100'
 
-/** 业务错误：code 非 200，message 为后端透出的提示 */
+/** 业务错误：code 非 "0"，message 为后端透出的提示 */
 export class ApiError extends Error {
-  code: number
+  code: string
 
-  constructor(code: number, msg: string) {
+  constructor(code: string, msg: string) {
     super(msg)
     this.code = code
   }
@@ -47,14 +47,15 @@ export async function request<T>(url: string, options: RequestOptions = {}): Pro
     res = await http.request<Result<T>>({ url, ...options })
   } catch {
     // 网络错误/超时（axios 只有在无法拿到响应时才会走到这里）
-    throw new ApiError(0, '网络异常，请稍后重试')
+    // '-1' 为前端本地哨兵码，不会与后端 A/B/C 错误码冲突
+    throw new ApiError('-1', '网络异常，请稍后重试')
   }
 
   const body = res.data
 
   // 响应不是预期的 Result 结构（如代理返回的 HTML 错误页）
-  if (!body || typeof body !== 'object' || typeof body.code !== 'number') {
-    throw new ApiError(res.status, `请求失败（HTTP ${res.status}）`)
+  if (!body || typeof body !== 'object' || typeof body.code !== 'string') {
+    throw new ApiError(String(res.status), `请求失败（HTTP ${res.status}）`)
   }
 
   // 未登录/登录过期：清除本地登录态并弹出登录弹窗，用户停留在当前页面

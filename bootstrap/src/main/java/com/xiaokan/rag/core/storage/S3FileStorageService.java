@@ -1,7 +1,7 @@
 package com.xiaokan.rag.core.storage;
 
-import com.xiaokan.error.BusinessException;
-import com.xiaokan.error.ErrorCode;
+import com.xiaokan.error.ClientException;
+import com.xiaokan.error.RemoteException;
 import com.xiaokan.knowledge.dto.FileUploadResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,7 +40,7 @@ public class S3FileStorageService implements FileStorageService {
             log.info("创建 RustFS 桶成功：{}", bucketName);
         } catch (AwsServiceException | SdkClientException e) {
             log.error("创建 RustFS 桶失败，原因:{}", e.getMessage());
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "创建 RustFS 桶失败");
+            throw new RemoteException("创建 RustFS 桶失败");
         }
     }
 
@@ -51,7 +51,7 @@ public class S3FileStorageService implements FileStorageService {
             log.info("删除 RustFS 桶成功:{}", bucketName);
         } catch (AwsServiceException | SdkClientException e) {
             log.error("删除 RustFS 桶失败，原因:{}", e.getMessage());
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), "删除 RustFS 桶失败");
+            throw new RemoteException("删除 RustFS 桶失败");
         }
     }
 
@@ -73,7 +73,7 @@ public class S3FileStorageService implements FileStorageService {
             return new FileUploadResult(key);
         } catch (IOException | AwsServiceException | SdkClientException e) {
             log.error("文件上传失败,原因:{}", e.getMessage());
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), e.getMessage());
+            throw new RemoteException(e.getMessage());
         } finally {
             if (tempFile != null) {
                 try {
@@ -100,7 +100,7 @@ public class S3FileStorageService implements FileStorageService {
             );
         } catch (IOException | AwsServiceException | SdkClientException e) {
             log.error("字节上传失败, key: {}, 原因: {}", key, e.getMessage());
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), e.getMessage());
+            throw new RemoteException(e.getMessage());
         } finally {
             if (tempFile != null) {
                 try {
@@ -119,10 +119,10 @@ public class S3FileStorageService implements FileStorageService {
                     .key(storageKey)
                     .build()).asByteArray();
         } catch (NoSuchKeyException e) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "存储对象不存在: " + storageKey);
+            throw new ClientException("存储对象不存在: " + storageKey);
         } catch (AwsServiceException | SdkClientException e) {
             log.error("文件下载失败, key: {}, 原因: {}", storageKey, e.getMessage());
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), e.getMessage());
+            throw new RemoteException(e.getMessage());
         }
     }
 
@@ -140,7 +140,7 @@ public class S3FileStorageService implements FileStorageService {
                     .key(storageKey)
                     .build());
         } catch (AwsServiceException | SdkClientException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR.getCode(), e.getMessage());
+            throw new RemoteException(e.getMessage());
         }
     }
 }
