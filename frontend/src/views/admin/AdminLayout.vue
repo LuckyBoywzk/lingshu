@@ -39,7 +39,7 @@ interface MenuChild {
 interface MenuItem {
   path: string
   title: string
-  icon: 'overview' | 'kb' | 'users' | 'ai' | 'system'
+  icon: 'overview' | 'kb' | 'users' | 'ai' | 'system' | 'term'
   /** 分组辅助说明小字：渲染在该菜单项上方，用于功能区域划分 */
   caption?: string
   children?: MenuChild[]
@@ -53,6 +53,8 @@ const ICONS: Record<MenuItem['icon'], string> = {
   users:
       '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />',
   ai: '<rect x="4" y="8" width="16" height="12" rx="2.5" /><path d="M12 8V4" /><circle cx="12" cy="3" r="1" /><circle cx="9" cy="13" r="1" /><circle cx="15" cy="13" r="1" /><path d="M9.5 17h5" />',
+  term:
+      '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" /><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" /><path d="M6 8h2" /><path d="M16 8h2" />',
   system:
       '<path d="M4 21v-7" /><path d="M4 10V3" /><path d="M12 21v-9" /><path d="M12 8V3" /><path d="M20 21v-5" /><path d="M20 12V3" /><line x1="2" y1="14" x2="6" y2="14" /><line x1="10" y1="8" x2="14" y2="8" /><line x1="18" y1="16" x2="22" y2="16" />',
 }
@@ -65,6 +67,7 @@ const menu: MenuItem[] = [
   { path: '/admin', title: '概览', icon: 'overview', caption: '工作台' },
   { path: '/admin/kb', title: '知识库', icon: 'kb', caption: 'AI 能力' },
   { path: '/admin/ai', title: 'AI 管理', icon: 'ai' },
+  { path: '/admin/ai/term-dict', title: '术语字典', icon: 'term' },
   {
     path: '/admin/users',
     title: '用户管理',
@@ -123,9 +126,15 @@ watch(sideCollapsed, (v) => {
   if (!v) flyout.value = null
 })
 
-/** 当前菜单项是否选中：概览为 /admin 根路径，其余按前缀匹配 */
+/** 当前菜单项是否选中：概览为 /admin 根路径；其余按前缀匹配，且有多条前缀命中时仅最长的那条高亮（如 /admin/ai/term-dict 不应连带 AI 管理高亮） */
 function isActive(item: MenuItem): boolean {
-  return item.path === '/admin' ? route.path === '/admin' : route.path.startsWith(item.path)
+  if (item.path === '/admin') return route.path === '/admin'
+  if (!route.path.startsWith(item.path)) return false
+  const hasLongerMatch = menu.some(
+      (m) => m.path !== '/admin' && m.path !== item.path
+          && m.path.length > item.path.length && route.path.startsWith(m.path),
+  )
+  return !hasLongerMatch
 }
 
 /**

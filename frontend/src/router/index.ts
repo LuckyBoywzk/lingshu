@@ -64,6 +64,12 @@ const router = createRouter({
           meta: { title: 'AI 管理' },
         },
         {
+          path: 'ai/term-dict',
+          name: 'admin-ai-term-dict',
+          component: () => import('@/views/admin/AdminTermDictView.vue'),
+          meta: { title: '术语字典' },
+        },
+        {
           path: 'system',
           name: 'admin-system',
           component: () => import('@/views/admin/AdminPlaceholderView.vue'),
