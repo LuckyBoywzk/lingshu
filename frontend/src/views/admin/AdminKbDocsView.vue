@@ -415,13 +415,15 @@ function handleCreated(): void {
             :description="`「${kbDisplay}」暂无文档，点击右上角「新增文档」上传第一份文件，内容将用于对话检索`"
         />
 
-        <!-- 底部分页栏：total 为服务端总数 -->
-        <CommonPagination
-            v-model:page="page"
-            v-model:page-size="pageSize"
-            :total="total"
-            :show-jumper="false"
-        />
+        <!-- 底部分页栏：浅灰背景带贯通卡片全宽，total 为服务端总数 -->
+        <div class="docs-footer">
+          <CommonPagination
+              v-model:page="page"
+              v-model:page-size="pageSize"
+              :total="total"
+              :show-jumper="false"
+          />
+        </div>
       </article>
     </div>
 
@@ -445,16 +447,21 @@ function handleCreated(): void {
   box-shadow: var(--adm-shadow);
 }
 
-/* ===== 工具栏 ===== */
+/* 主卡片：移除默认内边距，内容留 20px 水平边距（与用户列表页口径一致）。
+   不可用 overflow: hidden 裁剪圆角——会剪掉分页栏向下弹出的条数下拉菜单 */
+.docs-card {
+  padding: 0;
+}
+
+/* ===== 工具栏：内容留 20px 水平边距，底部分隔线贯通卡片全宽 ===== */
 .docs-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  padding-bottom: 16px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--adm-border, #e9edf5);
-  margin-bottom: 4px;
 }
 
 /* 刷新按钮：白底描边轻量按钮，图标用主色（与知识库页刷新按钮同规格） */
@@ -571,8 +578,10 @@ function handleCreated(): void {
   align-items: center;
 }
 
+/* 表头：浅灰背景带贯通卡片全宽，与行区域形成层次区分 */
 .docs-thead {
-  padding: 12px 4px 10px;
+  padding: 10px 20px;
+  background: #f9fafb;
   font-size: 12px;
   font-weight: 600;
   color: var(--adm-text-3, #94a3b8);
@@ -589,8 +598,9 @@ function handleCreated(): void {
   list-style: none;
 }
 
+/* 行分隔线与 hover 背景贯通卡片全宽，内容统一留 20px 水平边距 */
 .docs-row {
-  padding: 14px 4px;
+  padding: 14px 20px;
   border-top: 1px solid var(--adm-border, #e9edf5);
   transition: background 0.2s ease;
 }
@@ -858,6 +868,20 @@ function handleCreated(): void {
   border: 3px solid var(--adm-primary-soft, #eef2ff);
   border-top-color: var(--adm-primary, #6366f1);
   animation: docs-spin 0.8s linear infinite;
+}
+
+/* ===== 底部分页栏：浅灰背景带贯通卡片全宽，收紧上下间距 =====
+   灰底贴卡片底边，补 15px 底部圆角（卡片 16px - 1px 边框）避免方角盖住卡片圆角 */
+.docs-footer {
+  padding: 0 20px 12px;
+  border-top: 1px solid var(--adm-border, #e9edf5);
+  background: #f9fafb;
+  border-radius: 0 0 15px 15px;
+}
+
+/* 分页组件自带的顶部间距在灰底带内收紧 */
+.docs-footer :deep(.pag) {
+  padding-top: 12px;
 }
 
 /* ===== 窄屏适配 ===== */

@@ -494,13 +494,15 @@ function handleDocs(item: KbItem): void {
           </svg>
         </div>
 
-        <!-- 底部分页栏：区间统计 + 每页条数 + 页码 -->
-        <CommonPagination
-            v-model:page="page"
-            v-model:page-size="pageSize"
-            :total="serverTotal"
-            :show-jumper="false"
-        />
+        <!-- 底部分页栏：浅灰背景带贯通卡片全宽，区间统计 + 每页条数 + 页码 -->
+        <div class="kb-footer">
+          <CommonPagination
+              v-model:page="page"
+              v-model:page-size="pageSize"
+              :total="serverTotal"
+              :show-jumper="false"
+          />
+        </div>
       </article>
     </div>
 
@@ -532,16 +534,21 @@ function handleDocs(item: KbItem): void {
   box-shadow: var(--adm-shadow);
 }
 
-/* ===== 工具栏 ===== */
+/* 主卡片：移除默认内边距，内容留 20px 水平边距（与用户列表页口径一致）。
+   不可用 overflow: hidden 裁剪圆角——会剪掉工具栏/分页栏向下弹出的下拉菜单 */
+.kb-card {
+  padding: 0;
+}
+
+/* ===== 工具栏：内容留 20px 水平边距，底部分隔线贯通卡片全宽 ===== */
 .kb-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px 16px;
-  padding-bottom: 16px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--adm-border, #e9edf5);
-  margin-bottom: 4px;
 }
 
 .kb-toolbar-left {
@@ -693,8 +700,10 @@ function handleDocs(item: KbItem): void {
   align-items: center;
 }
 
+/* 表头：浅灰背景带贯通卡片全宽，与行区域形成层次区分 */
 .kb-thead {
-  padding: 12px 4px 10px;
+  padding: 10px 20px;
+  background: #f9fafb;
   font-size: 12px;
   font-weight: 600;
   color: var(--adm-text-3, #94a3b8);
@@ -711,8 +720,9 @@ function handleDocs(item: KbItem): void {
   list-style: none;
 }
 
+/* 行分隔线与 hover 背景贯通卡片全宽，内容统一留 20px 水平边距 */
 .kb-row {
-  padding: 14px 4px;
+  padding: 14px 20px;
   border-top: 1px solid var(--adm-border, #e9edf5);
   transition: background 0.2s ease;
 }
@@ -964,11 +974,12 @@ function handleDocs(item: KbItem): void {
 }
 
 /* ===== 卡片视图 ===== */
+/* 卡片视图：主卡片内边距已移除，网格自行补 20px 水平边距 */
 .kb-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 16px;
-  padding: 16px 0 4px;
+  padding: 16px 20px 8px;
 }
 
 .kb-card-item {
@@ -1076,6 +1087,20 @@ function handleDocs(item: KbItem): void {
   font-size: 15px;
   font-weight: 500;
   color: var(--adm-text-2, #64748b);
+}
+
+/* ===== 底部分页栏：浅灰背景带贯通卡片全宽，收紧上下间距 =====
+   灰底贴卡片底边，补 15px 底部圆角（卡片 16px - 1px 边框）避免方角盖住卡片圆角 */
+.kb-footer {
+  padding: 0 20px 12px;
+  border-top: 1px solid var(--adm-border, #e9edf5);
+  background: #f9fafb;
+  border-radius: 0 0 15px 15px;
+}
+
+/* 分页组件自带的顶部间距在灰底带内收紧 */
+.kb-footer :deep(.pag) {
+  padding-top: 12px;
 }
 
 /* ===== 窄屏适配 ===== */

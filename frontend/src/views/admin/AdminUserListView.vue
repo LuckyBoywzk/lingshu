@@ -7,7 +7,7 @@
  * 行内操作：编辑（重置密码/调整角色）、删除（DELETE，逻辑删除）。
  * 视觉与结构复用知识库列表页的设计体系，仅数据层不同。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AdminPageHead from './AdminPageHead.vue'
 import CommonPagination from '@/components/CommonPagination.vue'
 import { listUsers, type UserVO } from '@/api/user'
@@ -29,6 +29,21 @@ const page = ref(1)
 const pageSize = ref(5)
 const keyword = ref('')
 const total = ref(0)
+
+/** 搜索框引用：供全局「/」快捷键聚焦 */
+const searchInput = ref<HTMLInputElement | null>(null)
+
+/** 全局「/」快捷键聚焦搜索框；目标已在输入控件内时不抢占焦点 */
+function onGlobalKeydown(e: KeyboardEvent): void {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+  const target = e.target as HTMLElement | null
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+  e.preventDefault()
+  searchInput.value?.focus()
+}
+
+onMounted(() => window.addEventListener('keydown', onGlobalKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
 
 /** 拉取用户列表：失败时保留旧数据并 toast 提示，列表区显示错误空态 */
 async function loadUsers(): Promise<void> {
@@ -195,12 +210,14 @@ function handleDeleted(): void {
             </svg>
             <input
                 v-model="keyword"
+                ref="searchInput"
                 class="users-search-input"
                 type="text"
                 placeholder="搜索用户名或角色..."
                 aria-label="搜索用户名或角色"
                 @keydown.enter="handleSearch"
             />
+            <kbd v-if="!keyword" class="users-kbd" aria-hidden="true">/</kbd>
             <button v-if="keyword" class="users-search-clear" type="button" title="清空搜索" aria-label="清空搜索" @click="clearSearch">
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                 <line x1="6" y1="6" x2="18" y2="18" />
@@ -248,7 +265,10 @@ function handleDeleted(): void {
                   />
                 </span>
                 <div class="users-info-text">
-                  <p class="users-name" :title="u.username">{{ u.username }}</p>
+                  <div class="users-name-row">
+                    <p class="users-name" :title="u.username">{{ u.username }}</p>
+                    <span v-if="u.role === 'admin'" class="users-name-badge">超级管理员</span>
+                  </div>
                 </div>
               </div>
 
@@ -260,10 +280,22 @@ function handleDeleted(): void {
                 </span>
               </div>
 
-              <!-- 创建与更新 -->
+              <!-- 创建与更新：时钟图标 + 标签 + 时间 -->
               <div class="users-time">
-                <p>创建于 {{ u.createTime }}</p>
-                <p>更新于 {{ u.updateTime }}</p>
+                <p>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <polyline points="12 7 12 12 15.5 13.5" />
+                  </svg>
+                  创建 {{ u.createTime }}
+                </p>
+                <p>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <polyline points="12 7 12 12 15.5 13.5" />
+                  </svg>
+                  更新 {{ u.updateTime }}
+                </p>
               </div>
 
               <!-- 操作区 -->
@@ -315,13 +347,15 @@ function handleDeleted(): void {
           <p class="users-empty-desc">点击右上角「新增用户」创建第一个账号</p>
         </div>
 
-        <!-- 底部分页栏：total 为服务端总数 -->
-        <CommonPagination
-            v-model:page="page"
-            v-model:page-size="pageSize"
-            :total="total"
-            :show-jumper="false"
-        />
+        <!-- 底部分页栏：贯通分隔线 + 内容留边距，total 为服务端总数 -->
+        <div class="users-footer">
+          <CommonPagination
+              v-model:page="page"
+              v-model:page-size="pageSize"
+              :total="total"
+              :show-jumper="false"
+          />
+        </div>
       </article>
     </div>
 
@@ -348,22 +382,28 @@ function handleDeleted(): void {
 </template>
 
 <style scoped>
+/* 仅用户列表页：移除卡片容器全部内边距（上下由工具栏/分页栏自带间距接管），
+   分隔线与行 hover 背景贯通卡片边缘，内容统一留 20px 水平边距。
+   注意不可用 overflow: hidden 裁剪圆角——会剪掉分页栏向下弹出的条数下拉菜单 */
+.users-card {
+  padding: 0;
+}
+
 /* 主卡片不做悬停浮起（与知识库列表卡片口径一致） */
 .users-card:hover {
   transform: none;
   box-shadow: var(--adm-shadow);
 }
 
-/* ===== 工具栏 ===== */
+/* ===== 工具栏：内容留 20px 水平边距，底部分隔线贯通卡片全宽 ===== */
 .users-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  padding-bottom: 16px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--adm-border, #e9edf5);
-  margin-bottom: 4px;
 }
 
 /* 刷新按钮：白底描边轻量按钮，图标用主色（与知识库/文档/分块页刷新按钮同规格） */
@@ -451,6 +491,24 @@ function handleDeleted(): void {
   color: var(--adm-text-3, #94a3b8);
 }
 
+/* 「/」快捷键提示：搜索框右侧轻量键帽，与清空按钮互斥显示 */
+.users-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--adm-border, #e9edf5);
+  border-radius: 5px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--adm-text-3, #94a3b8);
+  flex: none;
+}
+
 /* 清空搜索按钮：搜索框内右侧轻量图标 */
 .users-search-clear {
   display: inline-flex;
@@ -480,8 +538,10 @@ function handleDeleted(): void {
   align-items: center;
 }
 
+/* 表头：浅灰背景带贯通卡片全宽，与行区域形成层次区分 */
 .users-thead {
-  padding: 12px 4px 10px;
+  padding: 10px 20px;
+  background: #f9fafb;
   font-size: 12px;
   font-weight: 600;
   color: var(--adm-text-3, #94a3b8);
@@ -498,8 +558,9 @@ function handleDeleted(): void {
   list-style: none;
 }
 
+/* 行分隔线与 hover 背景贯通卡片全宽，内容统一留 20px 水平边距 */
 .users-row {
-  padding: 14px 4px;
+  padding: 14px 20px;
   border-top: 1px solid var(--adm-border, #e9edf5);
   transition: background 0.2s ease;
 }
@@ -520,8 +581,8 @@ function handleDeleted(): void {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   flex: none;
   border-radius: 50%;
   background: var(--adm-primary-soft, #eef2ff);
@@ -547,6 +608,14 @@ function handleDeleted(): void {
   min-width: 0;
 }
 
+/* 用户名行：用户名 + 管理员徽章水平排列，用户名可省略、徽章不压缩 */
+.users-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .users-name {
   margin: 0;
   font-size: 14px;
@@ -554,6 +623,19 @@ function handleDeleted(): void {
   color: var(--adm-text, #0f172a);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* 管理员身份徽章：软色底小标签，与角色徽章同色系 */
+.users-name-badge {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--adm-primary-soft, #eef2ff);
+  color: var(--adm-primary-deep, #4f46e5);
+  font-size: 11px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -591,16 +673,19 @@ function handleDeleted(): void {
 }
 
 .users-role.role-user {
-  background: #f1f5f9;
-  color: #64748b;
+  background: #e0f7fa;
+  color: #0284c7;
 }
 
 .users-role.role-user .users-role-dot {
-  background: #94a3b8;
+  background: #38bdf8;
 }
 
-/* --- 第二列：创建与更新 --- */
+/* --- 第二列：创建与更新（时钟图标 + 标签 + 时间） --- */
 .users-time p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   font-size: 12px;
   color: var(--adm-text-2, #64748b);
@@ -609,6 +694,11 @@ function handleDeleted(): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.users-time svg {
+  flex: none;
+  color: var(--adm-text-3, #94a3b8);
 }
 
 /* --- 第三列：操作区 --- */
@@ -647,6 +737,20 @@ function handleDeleted(): void {
 .users-icon-danger:hover {
   background: #fef2f2;
   color: #dc2626;
+}
+
+/* ===== 底部分页栏：浅灰背景带贯通卡片全宽，收紧上下间距 =====
+   灰底贴卡片底边，补 15px 底部圆角（卡片 16px - 1px 边框）避免方角盖住卡片圆角 */
+.users-footer {
+  padding: 0 20px 12px;
+  border-top: 1px solid var(--adm-border, #e9edf5);
+  background: #f9fafb;
+  border-radius: 0 0 15px 15px;
+}
+
+/* 分页组件自带的顶部间距在灰底带内收紧 */
+.users-footer :deep(.pag) {
+  padding-top: 12px;
 }
 
 /* ===== 空状态 / 加载态 ===== */

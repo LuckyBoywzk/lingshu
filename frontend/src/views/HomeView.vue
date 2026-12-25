@@ -1677,6 +1677,10 @@ async function handleLogout(): Promise<void> {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* 网格点背景：24px 间距的细微圆点，透明基底透出 .home 底色；
+     环境光晕为 z-index:-1 伪元素，绘制顺序在背景之上、内容之下，互不遮挡 */
+  background-image: radial-gradient(circle, rgba(15, 23, 42, 0.08) 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
 }
 
 /* 环境光晕：顶部偏左靛蓝径向渐变 + 右下角极淡青蓝光晕 */

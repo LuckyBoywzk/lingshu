@@ -309,13 +309,15 @@ function handleDeleted(): void {
           <p class="terms-empty-desc">点击右上角「新增术语」创建第一条归一化映射</p>
         </div>
 
-        <!-- 底部分页栏：total 为服务端总数 -->
-        <CommonPagination
-            v-model:page="page"
-            v-model:page-size="pageSize"
-            :total="total"
-            :show-jumper="false"
-        />
+        <!-- 底部分页栏：浅灰背景带贯通卡片全宽，total 为服务端总数 -->
+        <div class="terms-footer">
+          <CommonPagination
+              v-model:page="page"
+              v-model:page-size="pageSize"
+              :total="total"
+              :show-jumper="false"
+          />
+        </div>
       </article>
     </div>
 
@@ -347,16 +349,21 @@ function handleDeleted(): void {
   box-shadow: var(--adm-shadow);
 }
 
-/* ===== 工具栏 ===== */
+/* 主卡片：移除默认内边距，内容留 20px 水平边距（与用户列表页口径一致）。
+   不可用 overflow: hidden 裁剪圆角——会剪掉分页栏向下弹出的条数下拉菜单 */
+.terms-card {
+  padding: 0;
+}
+
+/* ===== 工具栏：内容留 20px 水平边距，底部分隔线贯通卡片全宽 ===== */
 .terms-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  padding-bottom: 16px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--adm-border, #e9edf5);
-  margin-bottom: 4px;
 }
 
 /* 刷新按钮：白底描边轻量按钮，图标用主色（与用户/知识库页刷新按钮同规格） */
@@ -473,8 +480,10 @@ function handleDeleted(): void {
   align-items: center;
 }
 
+/* 表头：浅灰背景带贯通卡片全宽，与行区域形成层次区分 */
 .terms-thead {
-  padding: 12px 4px 10px;
+  padding: 10px 20px;
+  background: #f9fafb;
   font-size: 12px;
   font-weight: 600;
   color: var(--adm-text-3, #94a3b8);
@@ -491,8 +500,9 @@ function handleDeleted(): void {
   list-style: none;
 }
 
+/* 行分隔线与 hover 背景贯通卡片全宽，内容统一留 20px 水平边距 */
 .terms-row {
-  padding: 14px 4px;
+  padding: 14px 20px;
   border-top: 1px solid var(--adm-border, #e9edf5);
   transition: background 0.2s ease;
 }
@@ -687,6 +697,20 @@ function handleDeleted(): void {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* ===== 底部分页栏：浅灰背景带贯通卡片全宽，收紧上下间距 =====
+   灰底贴卡片底边，补 15px 底部圆角（卡片 16px - 1px 边框）避免方角盖住卡片圆角 */
+.terms-footer {
+  padding: 0 20px 12px;
+  border-top: 1px solid var(--adm-border, #e9edf5);
+  background: #f9fafb;
+  border-radius: 0 0 15px 15px;
+}
+
+/* 分页组件自带的顶部间距在灰底带内收紧 */
+.terms-footer :deep(.pag) {
+  padding-top: 12px;
 }
 
 /* ===== 窄屏适配 ===== */
