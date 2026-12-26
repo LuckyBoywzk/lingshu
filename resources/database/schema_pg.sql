@@ -187,6 +187,7 @@ CREATE INDEX "idx_vector_kb_id" ON "t_vector" ("knowledge_base_id");
 CREATE INDEX "idx_vector_hnsw" ON "t_vector" USING hnsw ("embedding" vector_cosine_ops);
 
 -- 术语归一化字典表
+
 CREATE TABLE "t_term_dict" (
     id            VARCHAR(32)  PRIMARY KEY,
     standard_term VARCHAR(128) NOT NULL,
@@ -210,3 +211,35 @@ COMMENT ON COLUMN "t_term_dict".deleted       IS '删除标志';
 -- 同一来源词仅允许一条映射记录
 CREATE UNIQUE INDEX "uk_term_dict_source" ON "t_term_dict" ("source");
 CREATE INDEX "idx_term_dict_standard_term" ON "t_term_dict" ("standard_term");
+
+-- 意图树节点配置表
+CREATE TABLE "t_intent_node" (
+    id           VARCHAR(32)  PRIMARY KEY,
+    intent_code  VARCHAR(64)  NOT NULL,
+    name         VARCHAR(64)  NOT NULL,
+    level        INT          NOT NULL DEFAULT 1,
+    parent_code  VARCHAR(64),
+    description  VARCHAR(512),
+    examples     TEXT,
+    sort_order   INT          NOT NULL DEFAULT 0,
+    enabled      INT          NOT NULL DEFAULT 1,
+    create_time  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted      INT          NOT NULL DEFAULT 0
+);
+COMMENT ON TABLE  "t_intent_node"              IS '意图树节点配置表（意图识别阶段：树结构+识别素材，供LLM分类）';
+COMMENT ON COLUMN "t_intent_node".id           IS '主键ID（雪花算法生成）';
+COMMENT ON COLUMN "t_intent_node".intent_code  IS '意图唯一标识（父子关联与识别结果均用它表达，如 kb_qa/chitchat）';
+COMMENT ON COLUMN "t_intent_node".name         IS '意图展示名称';
+COMMENT ON COLUMN "t_intent_node".level        IS '层级（1为根节点，向下递增）';
+COMMENT ON COLUMN "t_intent_node".parent_code  IS '父节点intent_code（根节点为NULL）';
+COMMENT ON COLUMN "t_intent_node".description  IS '意图语义描述（LLM分类时的判断依据）';
+COMMENT ON COLUMN "t_intent_node".examples     IS '示例问题（JSON数组字符串，LLM分类的few-shot素材）';
+COMMENT ON COLUMN "t_intent_node".sort_order   IS '同级排序（越小越靠前）';
+COMMENT ON COLUMN "t_intent_node".enabled      IS '是否启用(1启用/0停用，停用不参与意图识别)';
+COMMENT ON COLUMN "t_intent_node".create_time  IS '创建时间';
+COMMENT ON COLUMN "t_intent_node".update_time  IS '更新时间';
+COMMENT ON COLUMN "t_intent_node".deleted      IS '删除标志';
+
+-- 意图唯一标识不可重复（软删除后允许复用）
+CREATE UNIQUE INDEX "uk_intent_node_code" ON "t_intent_node" ("intent_code") WHERE deleted = 0;
