@@ -70,6 +70,8 @@ rag:
     # 全局向量表 t_embedding 固定 1024 维，模型需支持 dimensions 参数降维
     dimensions: 1024
     batch-size: 20
+  intent:
+    type: llm
 
 rocketmq:
   name-server: 127.0.0.1:9876

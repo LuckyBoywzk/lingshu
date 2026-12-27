@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiaokan.error.ClientException;
+import com.xiaokan.rag.core.intent.IntentTreeCacheManager;
 import com.xiaokan.rag.controller.request.CreateIntentTreeRequest;
 import com.xiaokan.rag.controller.request.IntentNodePageRequest;
 import com.xiaokan.rag.controller.request.UpdateIntentTreeRequest;
@@ -27,6 +28,7 @@ import java.util.stream.Collectors;
 public class IntentNodeServiceImpl implements IntentNodeService {
 
     private final IntentNodeMapper intentNodeMapper;
+    private final IntentTreeCacheManager intentTreeCacheManager;
 
     @Override
     public List<IntentTreeVO> treeList() {
@@ -72,6 +74,7 @@ public class IntentNodeServiceImpl implements IntentNodeService {
                 .enabled(request.getEnabled() == null ? 1 : request.getEnabled())
                 .build();
         intentNodeMapper.insert(intentNodeDO);
+        intentTreeCacheManager.evictIntentTreeCache();
     }
 
     @Override
@@ -96,11 +99,13 @@ public class IntentNodeServiceImpl implements IntentNodeService {
         intentNodeDO.setEnabled(request.getEnabled());
 
         intentNodeMapper.updateById(intentNodeDO);
+        intentTreeCacheManager.evictIntentTreeCache();
     }
 
     @Override
     public void deleteIntentTree(String id) {
         intentNodeMapper.deleteById(id);
+        intentTreeCacheManager.evictIntentTreeCache();
     }
 
     @Override

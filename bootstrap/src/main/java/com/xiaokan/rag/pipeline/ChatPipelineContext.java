@@ -2,6 +2,7 @@ package com.xiaokan.rag.pipeline;
 
 import com.xiaokan.llm.model.ChatMessage;
 import com.xiaokan.llm.model.ChatRequest;
+import com.xiaokan.rag.core.intent.SubQuestionIntent;
 import com.xiaokan.rag.core.rewrite.QueryRewriteResult;
 import com.xiaokan.rag.sse.ChatSseSender;
 import com.xiaokan.rag.task.GenerationTask;
@@ -89,7 +90,7 @@ public class ChatPipelineContext {
      * 意图识别结果（IntentStage 产出）
      */
     @Setter
-    private String intent;
+    private List<SubQuestionIntent> intent;
 
     /**
      * 组装完成的最终请求（PromptAssemblyStage 产出，LlmStreamingStage 消费）

@@ -28,6 +28,11 @@ public final class PromptConstant {
      */
     public static final String TITLE_GENERATION = "title-generation";
 
+    /**
+     * 意图分类：根据用户输入分类意图
+     */
+    public static final String INTENT_CLASSIFY = "intent-classify";
+
     private PromptConstant() {
     }
 }
