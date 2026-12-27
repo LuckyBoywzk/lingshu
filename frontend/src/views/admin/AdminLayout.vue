@@ -39,7 +39,7 @@ interface MenuChild {
 interface MenuItem {
   path: string
   title: string
-  icon: 'overview' | 'kb' | 'users' | 'ai' | 'system' | 'term'
+  icon: 'overview' | 'kb' | 'users' | 'ai' | 'system' | 'term' | 'intent'
   /** 分组辅助说明小字：渲染在该菜单项上方，用于功能区域划分 */
   caption?: string
   children?: MenuChild[]
@@ -55,17 +55,29 @@ const ICONS: Record<MenuItem['icon'], string> = {
   ai: '<rect x="4" y="8" width="16" height="12" rx="2.5" /><path d="M12 8V4" /><circle cx="12" cy="3" r="1" /><circle cx="9" cy="13" r="1" /><circle cx="15" cy="13" r="1" /><path d="M9.5 17h5" />',
   term:
       '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" /><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" /><path d="M6 8h2" /><path d="M16 8h2" />',
+  intent:
+      '<rect x="9" y="2.5" width="6" height="5" rx="1.5" /><rect x="2.5" y="16.5" width="6" height="5" rx="1.5" /><rect x="15.5" y="16.5" width="6" height="5" rx="1.5" /><path d="M12 7.5V11" /><path d="M5.5 16.5V14a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v2.5" /><path d="M12 11v3" />',
   system:
       '<path d="M4 21v-7" /><path d="M4 10V3" /><path d="M12 21v-9" /><path d="M12 8V3" /><path d="M20 21v-5" /><path d="M20 12V3" /><line x1="2" y1="14" x2="6" y2="14" /><line x1="10" y1="8" x2="14" y2="8" /><line x1="18" y1="16" x2="22" y2="16" />',
 }
 
 /**
- * 一级菜单：概览 / 知识库 / AI 管理 / 用户管理（含二级）/ 系统管理
- * caption 为分组说明小字：工作台（概览）、AI 能力（知识库与模型管理）、平台管理（用户与系统）
+ * 一级菜单：概览 / 意图管理（含二级）/ 知识库 / AI 管理 / 用户管理（含二级）/ 系统管理
+ * caption 为分组说明小字：工作台（概览）、AI 能力（意图管理与知识库）、平台管理（用户与系统）
  */
 const menu: MenuItem[] = [
   { path: '/admin', title: '概览', icon: 'overview', caption: '工作台' },
-  { path: '/admin/kb', title: '知识库', icon: 'kb', caption: 'AI 能力' },
+  {
+    path: '/admin/intent',
+    title: '意图管理',
+    icon: 'intent',
+    caption: 'AI 能力',
+    children: [
+      { path: '/admin/intent/node', title: '意图节点' },
+      { path: '/admin/intent/list', title: '意图列表' },
+    ],
+  },
+  { path: '/admin/kb', title: '知识库', icon: 'kb' },
   { path: '/admin/ai', title: 'AI 管理', icon: 'ai' },
   { path: '/admin/ai/term-dict', title: '术语字典', icon: 'term' },
   {

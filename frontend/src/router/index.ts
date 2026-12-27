@@ -28,6 +28,23 @@ const router = createRouter({
           meta: { title: '概览' },
         },
         {
+          // 意图管理无独立页面：父路径重定向到默认二级菜单「意图节点」
+          path: 'intent',
+          redirect: '/admin/intent/node',
+        },
+        {
+          path: 'intent/node',
+          name: 'admin-intent-node',
+          component: () => import('@/views/admin/AdminIntentNodeView.vue'),
+          meta: { title: '意图节点' },
+        },
+        {
+          path: 'intent/list',
+          name: 'admin-intent-list',
+          component: () => import('@/views/admin/AdminIntentListView.vue'),
+          meta: { title: '意图列表' },
+        },
+        {
           path: 'kb',
           name: 'admin-kb',
           component: () => import('@/views/admin/AdminKbView.vue'),

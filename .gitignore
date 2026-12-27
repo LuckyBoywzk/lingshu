@@ -2,6 +2,7 @@
 openspec/
 .trae/
 .agents
+.zcode
 skills-lock.json
 
 HELP.md
