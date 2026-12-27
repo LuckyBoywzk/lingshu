@@ -8,6 +8,7 @@ import com.xiaokan.rag.service.IntentNodeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -34,7 +35,7 @@ public class IntentNodeController {
      * 创建意图树
      */
     @PostMapping("/intent/tree")
-    public Result<Void> createIntentTree(CreateIntentTreeRequest request) {
+    public Result<Void> createIntentTree(@RequestBody CreateIntentTreeRequest request) {
         intentNodeService.createIntentTree(request);
         return Results.success();
     }
