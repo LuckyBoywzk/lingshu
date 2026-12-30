@@ -7,7 +7,7 @@
  * 解析失败时按原文兜底展示。
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import type { IntentTreeVO } from '@/api/intentNode'
+import { intentKindText, type IntentTreeVO } from '@/api/intentNode'
 
 const props = defineProps<{
   open: boolean
@@ -74,6 +74,14 @@ const exampleList = computed<string[]>(() => {
           </p>
 
           <dl class="detail-grid">
+            <div class="detail-item">
+              <dt>意图类型</dt>
+              <dd>
+                <span class="detail-type" :class="node.kind === 1 ? 'detail-type-kb' : 'detail-type-sys'">
+                  {{ intentKindText(node.kind) }}
+                </span>
+              </dd>
+            </div>
             <div class="detail-item">
               <dt>层级</dt>
               <dd><span class="detail-level">L{{ node.level }}</span></dd>
@@ -258,6 +266,25 @@ const exampleList = computed<string[]>(() => {
   font-size: 13px;
   color: var(--adm-text, #0f172a);
   font-variant-numeric: tabular-nums;
+}
+
+/* 意图类型徽章：kb 琥珀色，sys 中性灰 */
+.detail-type {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.detail-type-kb {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.detail-type-sys {
+  background: #f1f5f9;
+  color: #64748b;
 }
 
 .detail-level {

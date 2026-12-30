@@ -10,7 +10,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import AdminPageHead from './AdminPageHead.vue'
 import CommonPagination from '@/components/CommonPagination.vue'
-import { listIntentNodes, type IntentNodeVO } from '@/api/intentNode'
+import { listIntentNodes, intentKindText, type IntentNodeVO } from '@/api/intentNode'
 import { ApiError } from '@/api/request'
 import { showToast } from '@/utils/toast'
 
@@ -105,6 +105,11 @@ function levelText(node: IntentNodeVO): string {
   return node.parentCode ? `L${node.level} · 父 ${node.parentCode}` : `L${node.level} · 根节点`
 }
 
+/** 意图类型徽章样式：1 知识库琥珀色（可触发知识库检索），其余中性灰 */
+function typeCls(kind: number): string {
+  return kind === 1 ? 'intentlist-type-kb' : 'intentlist-type-sys'
+}
+
 /** 状态徽章样式：启用主色，停用中性灰 */
 function statusCls(status: number): string {
   return status === 1 ? 'status-on' : 'status-off'
@@ -161,6 +166,7 @@ function statusCls(status: number): string {
         <template v-if="!loading && !loadError && nodeList.length">
           <div class="intentlist-thead intentlist-grid">
             <span>意图</span>
+            <span>类型</span>
             <span>层级 / 父节点</span>
             <span>排序</span>
             <span>状态</span>
@@ -173,6 +179,11 @@ function statusCls(status: number): string {
               <div class="intentlist-main">
                 <span class="intentlist-name" :title="n.name">{{ n.name }}</span>
                 <span class="intentlist-code" :title="n.intentCode">{{ n.intentCode }}</span>
+              </div>
+
+              <!-- 意图类型 -->
+              <div class="intentlist-type-col">
+                <span class="intentlist-type" :class="typeCls(n.kind)">{{ intentKindText(n.kind) }}</span>
               </div>
 
               <!-- 层级 / 父节点 -->
@@ -379,7 +390,7 @@ function statusCls(status: number): string {
 /* ===== 12 栅格结构化表格 ===== */
 .intentlist-grid {
   display: grid;
-  grid-template-columns: minmax(0, 3.6fr) minmax(0, 2.6fr) minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 3.4fr) minmax(0, 1.6fr) minmax(0, 2.4fr) minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 2.6fr);
   gap: 16px;
   align-items: center;
 }
@@ -443,7 +454,30 @@ function statusCls(status: number): string {
   max-width: 220px;
 }
 
-/* --- 第二列：层级 / 父节点 --- */
+/* --- 第二列：意图类型徽章（软色底 pill，与状态徽章同规格） --- */
+.intentlist-type-col {
+  display: flex;
+  align-items: center;
+}
+
+.intentlist-type {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.intentlist-type-kb {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.intentlist-type-sys {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+/* --- 第三列：层级 / 父节点 --- */
 .intentlist-level {
   font-size: 12px;
   color: var(--adm-text-2, #64748b);
@@ -453,7 +487,7 @@ function statusCls(status: number): string {
   white-space: nowrap;
 }
 
-/* --- 第三列：排序 --- */
+/* --- 第四列：排序 --- */
 .intentlist-sort-col {
   display: flex;
   align-items: center;
@@ -473,7 +507,7 @@ function statusCls(status: number): string {
   font-variant-numeric: tabular-nums;
 }
 
-/* --- 第四列：状态徽章（软色底 + 状态圆点，与术语字典页同规格） --- */
+/* --- 第五列：状态徽章（软色底 + 状态圆点，与术语字典页同规格） --- */
 .intentlist-status-col {
   display: flex;
   align-items: center;
@@ -514,7 +548,7 @@ function statusCls(status: number): string {
   background: #94a3b8;
 }
 
-/* --- 第五列：创建与更新 --- */
+/* --- 第六列：创建与更新 --- */
 .intentlist-time p {
   margin: 0;
   font-size: 12px;
@@ -581,7 +615,7 @@ function statusCls(status: number): string {
 /* ===== 窄屏适配 ===== */
 @media (max-width: 1100px) {
   .intentlist-grid {
-    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     row-gap: 12px;
   }
 
@@ -593,12 +627,16 @@ function statusCls(status: number): string {
     grid-column: 1;
   }
 
-  .intentlist-grid .intentlist-sort-col {
+  .intentlist-grid .intentlist-type-col {
     grid-column: 2;
   }
 
-  .intentlist-grid .intentlist-status-col {
+  .intentlist-grid .intentlist-sort-col {
     grid-column: 3;
+  }
+
+  .intentlist-grid .intentlist-status-col {
+    grid-column: 4;
   }
 
   .intentlist-grid .intentlist-time {
@@ -612,6 +650,7 @@ function statusCls(status: number): string {
   }
 
   .intentlist-grid .intentlist-level,
+  .intentlist-grid .intentlist-type-col,
   .intentlist-grid .intentlist-sort-col,
   .intentlist-grid .intentlist-status-col {
     grid-column: auto;

@@ -62,23 +62,22 @@ const ICONS: Record<MenuItem['icon'], string> = {
 }
 
 /**
- * 一级菜单：概览 / 意图管理（含二级）/ 知识库 / AI 管理 / 用户管理（含二级）/ 系统管理
+ * 一级菜单：概览 / AI 管理 / 意图管理（含二级）/ 知识库 / 术语字典 / 用户管理（含二级）/ 系统管理
  * caption 为分组说明小字：工作台（概览）、AI 能力（意图管理与知识库）、平台管理（用户与系统）
  */
 const menu: MenuItem[] = [
   { path: '/admin', title: '概览', icon: 'overview', caption: '工作台' },
+  { path: '/admin/ai', title: 'AI 管理', icon: 'ai', caption: 'AI 能力' },
   {
     path: '/admin/intent',
     title: '意图管理',
     icon: 'intent',
-    caption: 'AI 能力',
     children: [
       { path: '/admin/intent/node', title: '意图节点' },
       { path: '/admin/intent/list', title: '意图列表' },
     ],
   },
   { path: '/admin/kb', title: '知识库', icon: 'kb' },
-  { path: '/admin/ai', title: 'AI 管理', icon: 'ai' },
   { path: '/admin/ai/term-dict', title: '术语字典', icon: 'term' },
   {
     path: '/admin/users',

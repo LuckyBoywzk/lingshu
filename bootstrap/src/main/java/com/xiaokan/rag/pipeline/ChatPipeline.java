@@ -3,6 +3,7 @@ package com.xiaokan.rag.pipeline;
 import com.xiaokan.error.BaseErrorCode;
 import com.xiaokan.rag.sse.ChatEventType;
 import com.xiaokan.rag.sse.payload.ErrorEvent;
+import com.xiaokan.rag.task.GenerationCanceledException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -15,10 +16,10 @@ import java.util.List;
  * 终止条件（三者其一）：
  * 1. 必需阶段抛异常 → 发 error 事件并 complete（对应旧 generate() 的兜底行为）
  * 2. 用户取消（task.canceled）→ 静默停止，流式阶段启动后的取消收尾由 ChatStreamHandler 负责；
- *    流式阶段启动前若出现取消，需由产生耗时调用的阶段自行完成收尾（当前骨架阶段均无耗时操作）
+ *    取消仅在阶段之间检查，阶段内的耗时调用（改写/意图的 LLM 非流式请求）无法中途响应取消
  * 3. 阶段置 terminated（如 meta 发送失败，前端已断开）→ complete 后停止
  *
- * 可选阶段（记忆/改写/意图/检索）失败只降级跳过，不影响主链路。
+ * 可选阶段（记忆/改写/意图/系统意图判定/检索）失败只降级跳过，不影响主链路。
  */
 @Slf4j
 @Component
@@ -40,6 +41,11 @@ public class ChatPipeline {
                 }
                 try {
                     stage.execute(ctx);
+                } catch (GenerationCanceledException e) {
+                    // 用户取消中断了阻塞中的阶段调用：静默停止，不降级也不发 error 事件
+                    log.debug("管道阶段因用户取消中断 conversationId={} stage={}",
+                            ctx.getConversationId(), stage.name());
+                    return;
                 } catch (Exception e) {
                     handleStageFailure(ctx, stage, e);
                     // 仅必需阶段失败终止管道；可选阶段失败降级继续下一个阶段

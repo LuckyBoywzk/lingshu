@@ -216,6 +216,7 @@ CREATE INDEX "idx_term_dict_standard_term" ON "t_term_dict" ("standard_term");
 CREATE TABLE "t_intent_node" (
     id           VARCHAR(32)  PRIMARY KEY,
     intent_code  VARCHAR(64)  NOT NULL,
+    kind         SMALLINT     NOT NULL DEFAULT 0,
     name         VARCHAR(64)  NOT NULL,
     level        INT          NOT NULL DEFAULT 1,
     parent_code  VARCHAR(64),
@@ -230,6 +231,7 @@ CREATE TABLE "t_intent_node" (
 COMMENT ON TABLE  "t_intent_node"              IS '意图树节点配置表（意图识别阶段：树结构+识别素材，供LLM分类）';
 COMMENT ON COLUMN "t_intent_node".id           IS '主键ID（雪花算法生成）';
 COMMENT ON COLUMN "t_intent_node".intent_code  IS '意图唯一标识（父子关联与识别结果均用它表达，如 kb_qa/chitchat）';
+COMMENT ON COLUMN "t_intent_node".kind         IS '意图类型（0-系统意图/1-知识库意图）';
 COMMENT ON COLUMN "t_intent_node".name         IS '意图展示名称';
 COMMENT ON COLUMN "t_intent_node".level        IS '层级（1为根节点，向下递增）';
 COMMENT ON COLUMN "t_intent_node".parent_code  IS '父节点intent_code（根节点为NULL）';
@@ -243,3 +245,22 @@ COMMENT ON COLUMN "t_intent_node".deleted      IS '删除标志';
 
 -- 意图唯一标识不可重复（软删除后允许复用）
 CREATE UNIQUE INDEX "uk_intent_node_code" ON "t_intent_node" ("intent_code") WHERE deleted = 0;
+
+-- 智能体提示词表
+CREATE TABLE "t_agent_prompt" (
+    id           VARCHAR(32)  PRIMARY KEY,
+    kind         SMALLINT     NOT NULL DEFAULT 0,
+    name         VARCHAR(64)  NOT NULL,
+    content      TEXT         NOT NULL,
+    create_time  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted      INT          NOT NULL DEFAULT 0
+);
+COMMENT ON TABLE  "t_agent_prompt"             IS '智能体提示词表（各类型智能体的提示词配置）';
+COMMENT ON COLUMN "t_agent_prompt".id          IS '主键ID（雪花算法生成）';
+COMMENT ON COLUMN "t_agent_prompt".kind        IS '智能体类型（0-系统内置智能体/1-知识库智能体，可按需扩展其他类型）';
+COMMENT ON COLUMN "t_agent_prompt".name        IS '智能体提示词名称';
+COMMENT ON COLUMN "t_agent_prompt".content     IS '提示词正文';
+COMMENT ON COLUMN "t_agent_prompt".create_time IS '创建时间';
+COMMENT ON COLUMN "t_agent_prompt".update_time IS '更新时间';
+COMMENT ON COLUMN "t_agent_prompt".deleted     IS '删除标志';

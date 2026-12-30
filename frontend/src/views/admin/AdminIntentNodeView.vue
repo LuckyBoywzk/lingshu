@@ -16,7 +16,7 @@ import IntentTreeNode from './IntentTreeNode.vue'
 import IntentNodeCreateModal from './IntentNodeCreateModal.vue'
 import IntentNodeEditModal from './IntentNodeEditModal.vue'
 import IntentNodeDeleteModal from './IntentNodeDeleteModal.vue'
-import { getIntentTree, type IntentTreeVO } from '@/api/intentNode'
+import { getIntentTree, intentKindText, type IntentTreeVO } from '@/api/intentNode'
 import { ApiError } from '@/api/request'
 import { showToast } from '@/utils/toast'
 
@@ -302,6 +302,9 @@ function handleDeleted(): void {
                   <span class="intents-detail-code">{{ selectedNode.intentCode }}</span>
                 </div>
                 <div class="intents-detail-badges">
+                  <span class="intents-pill" :class="selectedNode.kind === 1 ? 'intents-pill-kb' : 'intents-pill-sys'">
+                    {{ intentKindText(selectedNode.kind) }}
+                  </span>
                   <span class="intents-pill intents-pill-level">L{{ selectedNode.level }}</span>
                   <span class="intents-pill" :class="selectedNode.enabled === 1 ? 'intents-pill-on' : 'intents-pill-off'">
                     <i class="intents-pill-dot" aria-hidden="true"></i>
@@ -312,6 +315,10 @@ function handleDeleted(): void {
 
               <!-- 元信息卡片组 -->
               <dl class="intents-meta">
+                <div class="intents-meta-item">
+                  <dt>意图类型</dt>
+                  <dd>{{ intentKindText(selectedNode.kind) }}</dd>
+                </div>
                 <div class="intents-meta-item">
                   <dt>层级</dt>
                   <dd>L{{ selectedNode.level }}</dd>
@@ -381,7 +388,7 @@ function handleDeleted(): void {
         <!-- 底部说明栏：浅灰背景带贯通卡片全宽 -->
         <div class="intents-footer">
           <p class="intents-footer-tip">
-            意图树用于 RAG 流程的意图识别阶段：节点语义描述与示例问题将作为 LLM 分类的判断素材，停用节点不参与识别
+            意图树用于 RAG 流程的意图识别阶段：节点语义描述与示例问题将作为 LLM 分类的判断素材，知识库意图命中后才触发知识库检索，停用节点不参与识别
           </p>
         </div>
       </article>
@@ -604,6 +611,18 @@ function handleDeleted(): void {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* 意图类型 pill：kb 琥珀色（可触发知识库检索），sys 中性灰 */
+.intents-pill-kb {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.intents-pill-sys {
+  background: #f1f5f9;
+  color: #64748b;
+  font-weight: 500;
 }
 
 /* 层级 / 状态 pill */

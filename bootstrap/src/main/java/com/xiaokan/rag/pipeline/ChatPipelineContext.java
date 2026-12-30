@@ -5,6 +5,7 @@ import com.xiaokan.llm.model.ChatRequest;
 import com.xiaokan.rag.core.intent.SubQuestionIntent;
 import com.xiaokan.rag.core.rewrite.QueryRewriteResult;
 import com.xiaokan.rag.sse.ChatSseSender;
+import com.xiaokan.rag.task.Cancelable;
 import com.xiaokan.rag.task.GenerationTask;
 import lombok.Builder;
 import lombok.Getter;
@@ -58,6 +59,13 @@ public class ChatPipelineContext {
         this.isThinking = isThinking;
         this.sender = sender;
     }
+
+    /**
+     * 取消探针：供阶段传入业务层，使阻塞中的同步调用可被取消；无任务时返回空对象
+     */
+    public Cancelable cancelable() {
+        return task != null ? task : Cancelable.NONE;
+    }
     // ==================== 请求级设施 ====================
 
     /**
@@ -91,6 +99,13 @@ public class ChatPipelineContext {
      */
     @Setter
     private List<SubQuestionIntent> intent;
+
+    /**
+     * 系统意图直答标志：HandleSystemStage 命中后置位；
+     * PromptAssemblyStage 据此选 SYS 提示词，RetrievalStage 据此跳过检索
+     */
+    @Setter
+    private boolean systemDirect;
 
     /**
      * 组装完成的最终请求（PromptAssemblyStage 产出，LlmStreamingStage 消费）

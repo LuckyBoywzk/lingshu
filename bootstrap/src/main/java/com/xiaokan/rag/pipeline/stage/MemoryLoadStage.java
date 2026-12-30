@@ -12,9 +12,9 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 阶段 2：加载对话记忆（骨架占位）。
- * 记忆策略后续设计（如滑动窗口 + 摘要），产出 ChatMessage 列表写入 ctx.memory，
- * 由 PromptAssemblyStage 拼进最终请求。当前为空实现，链路退化为基础问答。
+ * 阶段 2：加载对话记忆并落库用户消息。
+ * 加载会话历史写入 ctx.memory，由 PromptAssemblyStage 拼进最终请求；
+ * 同时将用户消息 append 到会话（含会话创建）。记忆策略（如滑动窗口 + 摘要）后续演进。
  */
 @Slf4j
 @Order(200)

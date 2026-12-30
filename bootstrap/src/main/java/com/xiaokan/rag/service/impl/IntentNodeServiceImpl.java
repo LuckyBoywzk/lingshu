@@ -14,6 +14,7 @@ import com.xiaokan.rag.controller.vo.IntentNodeVO;
 import com.xiaokan.rag.controller.vo.IntentTreeVO;
 import com.xiaokan.rag.dao.entity.IntentNodeDO;
 import com.xiaokan.rag.dao.mapper.IntentNodeMapper;
+import com.xiaokan.rag.enums.IntentType;
 import com.xiaokan.rag.service.IntentNodeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -63,8 +64,12 @@ public class IntentNodeServiceImpl implements IntentNodeService {
         if (request.getLevel() == null) {
             throw new ClientException("意图层级不能为空");
         }
+        if (request.getKind() != null && IntentType.fromValue(request.getKind()) == null) {
+            throw new ClientException("非法的意图类型：" + request.getKind());
+        }
         IntentNodeDO intentNodeDO = IntentNodeDO.builder()
                 .intentCode(request.getIntentCode())
+                .kind(request.getKind() == null ? IntentType.SYS.getCode() : request.getKind())
                 .name(request.getName())
                 .level(request.getLevel())
                 .parentCode(request.getParentCode())
@@ -91,6 +96,12 @@ public class IntentNodeServiceImpl implements IntentNodeService {
         }
         if (request.getLevel() != null) {
             intentNodeDO.setLevel(request.getLevel());
+        }
+        if (request.getKind() != null) {
+            if (IntentType.fromValue(request.getKind()) == null) {
+                throw new ClientException("非法的意图类型：" + request.getKind());
+            }
+            intentNodeDO.setKind(request.getKind());
         }
         intentNodeDO.setParentCode(request.getParentCode());
         intentNodeDO.setDescription(request.getDescription());
@@ -128,6 +139,7 @@ public class IntentNodeServiceImpl implements IntentNodeService {
         return pageResult.convert(intentNodeDO -> IntentNodeVO.builder()
                 .id(intentNodeDO.getId())
                 .intentCode(intentNodeDO.getIntentCode())
+                .kind(intentNodeDO.getKind())
                 .name(intentNodeDO.getName())
                 .level(intentNodeDO.getLevel())
                 .parentCode(intentNodeDO.getParentCode())

@@ -10,6 +10,8 @@ import com.xiaokan.rag.properties.EmbeddingProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.time.Duration;
+
 /**
  * 大模型客户端配置
  */
@@ -28,7 +30,8 @@ public class LlmClientConfig {
         return new OpenAiCompatChatClient(
                 LlmProvider.of(chatProperties.getProvider()),
                 chatProperties.getBaseUrl(),
-                apiKey);
+                apiKey,
+                Duration.ofSeconds(chatProperties.getCompleteTimeoutSeconds()));
     }
 
     /**

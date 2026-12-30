@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  * 重排序，产出写入 ctx（检索块列表）。当前为空实现。
  */
 @Slf4j
-@Order(500)
+@Order(600)
 @Component
 public class RetrievalStage implements ChatPipelineStage {
 
@@ -23,6 +23,10 @@ public class RetrievalStage implements ChatPipelineStage {
 
     @Override
     public void execute(ChatPipelineContext ctx) {
+        // 系统意图直答（HandleSystemStage 置位）跳过检索
+        if (ctx.isSystemDirect()) {
+            return;
+        }
         // TODO: pgvector 向量检索 + 重排序，检索块写入上下文
     }
 }

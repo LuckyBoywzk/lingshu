@@ -77,7 +77,7 @@ const router = createRouter({
         {
           path: 'ai',
           name: 'admin-ai',
-          component: () => import('@/views/admin/AdminPlaceholderView.vue'),
+          component: () => import('@/views/admin/AdminAiView.vue'),
           meta: { title: 'AI 管理' },
         },
         {

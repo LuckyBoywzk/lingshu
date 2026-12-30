@@ -15,6 +15,11 @@ public class UpdateIntentTreeRequest {
     private String name;
 
     /**
+     * 意图类型（0-系统意图/1-知识库意图）
+     */
+    private Integer kind;
+
+    /**
      * 层级（1为根节点，向下递增）
      */
     private Integer level;

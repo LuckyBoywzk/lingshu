@@ -10,10 +10,10 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * 阶段 3：查询改写 + 子问题分割（骨架占位）。
- * 后续用 LLM 非流式调用实现：结合对话记忆把指代消解、口语化的用户输入
- * 改写为独立完整的查询，必要时拆分为多个子问题，产出写入
- * ctx.rewrittenQuery / ctx.subQuestions。当前为空实现。
+ * 阶段 3：查询改写 + 子问题分割。
+ * 结合对话记忆把指代消解、口语化的用户输入改写为独立完整的查询，
+ * 必要时拆分为多个子问题，产出写入 ctx.queryRewriteResult。
+ * 可选阶段：失败降级跳过后，下游意图识别无输入、组装阶段回退用户原始输入。
  */
 @Slf4j
 @Order(300)
@@ -30,7 +30,7 @@ public class QueryRewriteStage implements ChatPipelineStage {
 
     @Override
     public void execute(ChatPipelineContext ctx) {
-        QueryRewriteResult result = queryRewriteService.rewrite(ctx.getUserMessage(), ctx.getMemory());
+        QueryRewriteResult result = queryRewriteService.rewrite(ctx.getUserMessage(), ctx.getMemory(), ctx.cancelable());
         ctx.setQueryRewriteResult(result);
     }
 }

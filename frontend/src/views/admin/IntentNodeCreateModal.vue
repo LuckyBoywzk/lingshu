@@ -8,7 +8,7 @@
  * 打开时可从下拉选择父节点（空 = 创建一级根节点），层级随之自动推导。
  */
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { createIntentNode, type IntentTreeVO } from '@/api/intentNode'
+import { createIntentNode, INTENT_KIND_OPTIONS, type IntentTreeVO } from '@/api/intentNode'
 import { ApiError } from '@/api/request'
 import { showToast } from '@/utils/toast'
 import CommonSelect from '@/components/CommonSelect.vue'
@@ -34,6 +34,8 @@ const enabledOptions = [
 
 const form = reactive({
   intentCode: '',
+  /** 意图类型：0 系统内置 / 1 知识库（CommonSelect 字符串值，提交转数字） */
+  kind: '0',
   name: '',
   /** 父节点 intentCode，空串表示根节点；锁定时始终为 parentNode.intentCode */
   parentCode: '',
@@ -72,6 +74,7 @@ watch(
     (open) => {
       if (open) {
         form.intentCode = ''
+        form.kind = '0'
         form.name = ''
         form.parentCode = props.parentNode?.intentCode ?? ''
         form.description = ''
@@ -120,6 +123,7 @@ async function handleCreate(): Promise<void> {
         .filter(Boolean)
     await createIntentNode({
       intentCode: form.intentCode.trim(),
+      kind: Number(form.kind) as 0 | 1,
       name: form.name.trim(),
       level: computedLevel.value,
       parentCode: form.parentCode || null,
@@ -183,6 +187,18 @@ async function handleCreate(): Promise<void> {
                   :disabled="submitting"
               />
               <p class="kb-field-hint">意图树内唯一，父子关联与识别结果均使用该标识</p>
+            </div>
+
+            <div class="kb-field">
+              <label for="intent-create-kind">意图类型</label>
+              <CommonSelect
+                  id="intent-create-kind"
+                  v-model="form.kind"
+                  :options="INTENT_KIND_OPTIONS"
+                  aria-label="意图类型"
+                  :disabled="submitting"
+              />
+              <p class="kb-field-hint">知识库意图命中后才触发知识库检索；系统内置意图由模型直接回答</p>
             </div>
 
             <div class="kb-field">

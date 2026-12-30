@@ -13,7 +13,10 @@ import com.xiaokan.rag.core.prompt.PromptConstant;
 import com.xiaokan.rag.core.prompt.PromptLoadService;
 import com.xiaokan.rag.dao.entity.IntentNodeDO;
 import com.xiaokan.rag.dao.mapper.IntentNodeMapper;
+import com.xiaokan.rag.enums.IntentType;
 import com.xiaokan.rag.properties.ChatProperties;
+import com.xiaokan.rag.task.Cancelable;
+import com.xiaokan.rag.task.GenerationCanceledException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -51,7 +54,11 @@ public class DefaultIntentClassifier implements IntentClassifier {
     private final IntentNodeMapper intentNodeMapper;
 
     @Override
-    public List<NodeScore> classify(String question) {
+    public List<NodeScore> classify(String question, Cancelable cancelable) {
+        // 覆盖"取消发生在调用开始前"的窗口
+        if (cancelable.canceled()) {
+            throw new GenerationCanceledException();
+        }
         List<IntentNode> intentNodes = loadIntentNodeData();
         if (CollUtil.isEmpty(intentNodes)) {
             log.warn("启用状态的意图树为空，跳过意图识别");
@@ -61,8 +68,12 @@ public class DefaultIntentClassifier implements IntentClassifier {
         ChatRequest request = buildRequest(sysPrompt, question);
         String response;
         try {
-            response = chatClient.complete(request);
+            response = chatClient.complete(request, cancelable::onCancel);
         } catch (Exception e) {
+            // 取消导致的中断优先于失败降级：中断向上传播，由编排器静默停止
+            if (cancelable.canceled()) {
+                throw new GenerationCanceledException(e);
+            }
             log.error("llm 意图解析异常, reason:{}", e.getMessage(), e);
             return List.of();
         }
@@ -70,6 +81,9 @@ public class DefaultIntentClassifier implements IntentClassifier {
         try {
             result = parseResponse(response, intentNodes);
         } catch (Exception e) {
+            if (cancelable.canceled()) {
+                throw new GenerationCanceledException(e);
+            }
             log.error("llm 意图格式解析异常, reason:{}", e.getMessage(), e);
             return List.of();
         }
@@ -136,6 +150,7 @@ public class DefaultIntentClassifier implements IntentClassifier {
     private IntentNode buildNode(IntentNodeDO nodeDO, Map<String, List<IntentNodeDO>> childrenMap) {
         IntentNode node = new IntentNode();
         node.setIntentCode(nodeDO.getIntentCode());
+        node.setKind(IntentType.fromValue(nodeDO.getKind()));
         node.setName(nodeDO.getName());
         node.setParentCode(nodeDO.getParentCode());
         node.setDescription(nodeDO.getDescription());

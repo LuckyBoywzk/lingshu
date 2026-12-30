@@ -60,6 +60,7 @@ const selected = computed(() => props.node.intentCode === props.selectedCode)
       <span v-else class="itn-toggle itn-toggle-empty" aria-hidden="true"></span>
 
       <span class="itn-name">{{ node.name }}</span>
+      <span v-if="node.kind === 1" class="itn-type-badge">知识库</span>
       <span v-if="node.enabled !== 1" class="itn-off-badge">停用</span>
     </div>
 
@@ -172,6 +173,17 @@ const selected = computed(() => props.node.intentCode === props.selectedCode)
   border-radius: 999px;
   background: #f1f5f9;
   color: var(--adm-text-3, #94a3b8);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+/* 知识库意图角标：琥珀色，与停用角标同规格 */
+.itn-type-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fffbeb;
+  color: #b45309;
   font-size: 10px;
   font-weight: 500;
 }

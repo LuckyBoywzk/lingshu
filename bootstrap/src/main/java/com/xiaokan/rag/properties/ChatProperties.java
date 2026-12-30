@@ -28,4 +28,15 @@ public class ChatProperties {
      * API 密钥
      */
     private String apiKey;
+
+    /**
+     * 温度
+     */
+    private Double temperature = 0.5;
+
+    /**
+     * 非流式同步调用的整请求超时（秒），作用于改写、意图打分、标题生成等 complete() 场景；
+     * 流式调用不适用（由 readTimeout 限制"两次读取之间"的等待）
+     */
+    private Long completeTimeoutSeconds = 60L;
 }

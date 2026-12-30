@@ -25,8 +25,9 @@ import okhttp3.ResponseBody;
 import okio.BufferedSource;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 /**
  * OpenAI 兼容协议实现（DeepSeek / Qwen 等均为该格式）
@@ -42,7 +43,9 @@ public class OpenAiCompatChatClient implements ChatClient {
      */
     private final OkHttpClient httpClient;
 
-    public OpenAiCompatChatClient(LlmProvider provider, String baseUrl, String apiKey) {
+    private final OkHttpClient syncHttpClient;
+
+    public OpenAiCompatChatClient(LlmProvider provider, String baseUrl, String apiKey, Duration syncTimeout) {
         this.provider = provider;
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
@@ -52,6 +55,7 @@ public class OpenAiCompatChatClient implements ChatClient {
                 // 深度思考模型出首 token 可能很慢，放宽到 300 秒
                 .readTimeout(300, TimeUnit.SECONDS)
                 .build();
+        this.syncHttpClient = httpClient.newBuilder().callTimeout(syncTimeout).build();
     }
 
     @Override
@@ -94,35 +98,48 @@ public class OpenAiCompatChatClient implements ChatClient {
 
     @Override
     public String complete(ChatRequest request) {
-        // streamChat 是同步实现（execute + readStream 在当前线程跑完），
-        // 所以这里直接复用流式通道收集全文，不为 stream=false 写新的解析逻辑
-        StringBuilder content = new StringBuilder();
-        AtomicReference<Throwable> error = new AtomicReference<>();
-
-        streamChat(request, new ChatStreamListener() {
-            @Override
-            public void onChunk(ChatChunk chunk) {
-                if (chunk.getContent() != null) {
-                    content.append(chunk.getContent());
-                }
-            }
-
-            @Override
-            public void onComplete() {
-            }
-
-            @Override
-            public void onError(Throwable e) {
-                error.set(e);
-            }
+        return complete(request, cancelAction -> {
         });
+    }
 
-        Throwable cause = error.get();
-        if (cause != null) {
-            if (cause instanceof LlmException llmException) {
-                throw llmException;
+    @Override
+    public String complete(ChatRequest request, Consumer<Runnable> cancelCallback) {
+        Request httpRequest = buildRequest(request);
+        // 同步路径用独立派生 client：callTimeout 限定整请求时长
+        // （readTimeout 只限制"两次读取之间"，不限制总时长）
+        Call call = syncHttpClient.newCall(httpRequest);
+        // 请求发出前回传取消动作，业务侧收到取消信号时调用以中断阻塞中的请求
+        cancelCallback.accept(call::cancel);
+
+        StringBuilder content = new StringBuilder();
+        try (Response response = call.execute()) {
+            ResponseBody body = response.body();
+            if (!response.isSuccessful()) {
+                String errorBody = body == null ? "" : body.string();
+                throw new LlmException("HTTP " + response.code() + ": " + truncate(errorBody, 500));
             }
-            throw new LlmException("同步请求异常: " + cause.getMessage(), cause);
+            if (body == null) {
+                throw new LlmException("响应缺少 body");
+            }
+            readStream(body, new ChatStreamListener() {
+                @Override
+                public void onChunk(ChatChunk chunk) {
+                    if (chunk.getContent() != null) {
+                        content.append(chunk.getContent());
+                    }
+                }
+
+                @Override
+                public void onComplete() {
+                }
+
+                @Override
+                public void onError(Throwable e) {
+                }
+            });
+        } catch (IOException | JsonParseException e) {
+            // 取消与超时在 OkHttp 中都表现为 IOException，由上层按取消标志区分
+            throw new LlmException("同步请求异常: " + e.getMessage(), e);
         }
         return content.toString();
     }

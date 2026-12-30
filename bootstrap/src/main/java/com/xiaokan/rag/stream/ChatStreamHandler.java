@@ -41,7 +41,7 @@ public class ChatStreamHandler {
             @Override
             public void onReady(Runnable cancelAction) {
                 // llm-client 回传上游取消动作，绑定到任务上供 cancel 接口触发
-                handle.getTask().setCancelAction(cancelAction);
+                handle.getTask().onCancel(cancelAction);
             }
 
             @Override

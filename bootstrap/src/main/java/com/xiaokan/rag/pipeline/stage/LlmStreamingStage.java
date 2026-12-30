@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * 三种收尾由 ChatStreamHandler 负责，本阶段只负责建立流。
  */
 @Slf4j
-@Order(700)
+@Order(800)
 @Component
 @RequiredArgsConstructor
 public class LlmStreamingStage implements ChatPipelineStage {

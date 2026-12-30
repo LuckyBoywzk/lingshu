@@ -62,6 +62,7 @@ rag:
     base-url: https://api.deepseek.com/chat/completions
     model: deepseek-flash
     api-key: ${LLM_API_KEY:}
+    temperature: 0.3
   embedding:
     # OpenAI 风格 /embeddings 端点（完整地址含路径），三项任一为空则跳过向量化
     base-url: https://${WORK_SPACE_ID:}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/embeddings

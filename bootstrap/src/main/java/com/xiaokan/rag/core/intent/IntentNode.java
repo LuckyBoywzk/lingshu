@@ -1,5 +1,6 @@
 package com.xiaokan.rag.core.intent;
 
+import com.xiaokan.rag.enums.IntentType;
 import lombok.Data;
 
 import java.util.List;
@@ -13,6 +14,11 @@ public class IntentNode {
      * 意图唯一标识（父子关联与识别结果均用它表达，如 kb_qa/chitchat）
      */
     private String intentCode;
+
+    /**
+     * 意图类型（0-系统意图/1-知识库意图）
+     */
+    private IntentType kind;
 
     /**
      * 意图展示名称

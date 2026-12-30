@@ -33,6 +33,11 @@ public class IntentNodeDO {
     private String intentCode;
 
     /**
+     * 意图类型（0-系统意图/1-知识库意图）
+     */
+    private Integer kind;
+
+    /**
      * 意图展示名称
      */
     private String name;

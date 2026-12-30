@@ -5,12 +5,28 @@
 import { request } from './request'
 import type { PageResult } from './knowledge'
 
+/** 意图类型，与后端 com.xiaokan.rag.enums.IntentType 枚举对齐（0 系统内置 / 1 知识库） */
+export type IntentKind = 0 | 1
+
+/** 意图类型下拉选项（CommonSelect 取字符串值，提交时转数字） */
+export const INTENT_KIND_OPTIONS: { value: string; label: string }[] = [
+    { value: '0', label: '系统内置意图' },
+    { value: '1', label: '知识库意图' },
+]
+
+/** 意图类型展示文案：未知值按系统内置兜底 */
+export function intentKindText(kind: number | null | undefined): string {
+    return kind === 1 ? '知识库意图' : '系统内置意图'
+}
+
 /** 与后端 com.xiaokan.rag.controller.vo.IntentTreeVO 对齐 */
 export interface IntentTreeVO {
     /** 主键 ID（雪花 ID，字符串存储） */
     id: string
     /** 意图唯一标识（父子关联与识别结果均用它表达，如 kb_qa/chitchat） */
     intentCode: string
+    /** 意图类型（0 系统内置意图 / 1 知识库意图，知识库意图命中才触发知识库检索） */
+    kind: IntentKind
     /** 意图展示名称 */
     name: string
     /** 层级（1 为根节点，向下递增） */
@@ -41,6 +57,8 @@ export function getIntentTree(): Promise<IntentTreeVO[]> {
 /** 新增意图节点请求体，与后端 CreateIntentTreeRequest 对齐 */
 export interface IntentNodeCreatePayload {
     intentCode: string
+    /** 意图类型（0 系统内置 / 1 知识库），缺省由后端兜底为 0 */
+    kind: IntentKind
     name: string
     /** 根节点传 1，子节点为父节点 level + 1 */
     level: number
@@ -78,6 +96,8 @@ export interface IntentNodeVO {
     id: string
     /** 意图唯一标识（父子关联与识别结果均用它表达，如 kb_qa/chitchat） */
     intentCode: string
+    /** 意图类型（0 系统内置意图 / 1 知识库意图，知识库意图命中才触发知识库检索） */
+    kind: IntentKind
     /** 意图展示名称 */
     name: string
     /** 层级（1 为根节点，向下递增） */
