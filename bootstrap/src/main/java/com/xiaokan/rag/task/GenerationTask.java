@@ -13,7 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 多个取消动作聚合执行：并行调用会注册多个中断动作，不允许互相覆盖。
  */
 @RequiredArgsConstructor
-public class GenerationTask implements Cancelable {
+public class GenerationTask {
 
     @Getter
     private final String conversationId;
@@ -30,12 +30,6 @@ public class GenerationTask implements Cancelable {
     @Getter
     private volatile boolean canceled;
 
-    @Override
-    public boolean canceled() {
-        return canceled;
-    }
-
-    @Override
     public void onCancel(Runnable cancelAction) {
         if (cancelAction != null) {
             cancelActions.add(cancelAction);

@@ -37,6 +37,6 @@ public class IntentStage implements ChatPipelineStage {
             ctx.setIntent(List.of());
             return;
         }
-        ctx.setIntent(intentResolveService.resolve(rewriteResult, ctx.cancelable()));
+        ctx.setIntent(intentResolveService.resolve(rewriteResult, ctx.getTask()));
     }
 }

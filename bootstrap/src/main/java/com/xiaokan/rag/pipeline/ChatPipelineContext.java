@@ -5,7 +5,6 @@ import com.xiaokan.llm.model.ChatRequest;
 import com.xiaokan.rag.core.intent.SubQuestionIntent;
 import com.xiaokan.rag.core.rewrite.QueryRewriteResult;
 import com.xiaokan.rag.sse.ChatSseSender;
-import com.xiaokan.rag.task.Cancelable;
 import com.xiaokan.rag.task.GenerationTask;
 import lombok.Builder;
 import lombok.Getter;
@@ -59,17 +58,11 @@ public class ChatPipelineContext {
         this.isThinking = isThinking;
         this.sender = sender;
     }
-
-    /**
-     * 取消探针：供阶段传入业务层，使阻塞中的同步调用可被取消；无任务时返回空对象
-     */
-    public Cancelable cancelable() {
-        return task != null ? task : Cancelable.NONE;
-    }
     // ==================== 请求级设施 ====================
 
     /**
-     * 可取消任务，由 MetaEmitStage 注册后写入；后续阶段据此感知用户取消
+     * 可取消任务（携带取消信号），由 MetaEmitStage（Order 100，必需阶段）注册后写入，
+     * 后续阶段执行时必然存在，据此感知用户取消并向业务层注册中断动作
      */
     @Setter
     private GenerationTask task;

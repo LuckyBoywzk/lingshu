@@ -3,7 +3,7 @@ package com.xiaokan.rag.core.intent;
 import cn.hutool.core.collection.CollUtil;
 import com.xiaokan.rag.core.rewrite.QueryRewriteResult;
 import com.xiaokan.rag.enums.IntentType;
-import com.xiaokan.rag.task.Cancelable;
+import com.xiaokan.rag.task.GenerationTask;
 import com.xiaokan.rag.task.GenerationCanceledException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,12 +28,12 @@ public class IntentResolveService {
     private static final Double INTENT_CLASSIFY_THRESHOLD = 0.35;
     private static final Integer INTENT_CLASSIFY_LIMIT = 3;
 
-    public List<SubQuestionIntent> resolve(QueryRewriteResult queryRewriteResult, Cancelable cancelable) {
+    public List<SubQuestionIntent> resolve(QueryRewriteResult queryRewriteResult, GenerationTask task) {
         if (queryRewriteResult == null) {
             return List.of();
         }
         // 覆盖"取消发生在阶段开始前"的窗口
-        if (cancelable.canceled()) {
+        if (task.isCanceled()) {
             throw new GenerationCanceledException();
         }
         // 有子问题按子问题逐个识别，没有则退化为改写后的整体查询
@@ -43,7 +43,7 @@ public class IntentResolveService {
 
         List<CompletableFuture<SubQuestionIntent>> tasks = subQuestionList.stream()
                 .map(question -> CompletableFuture.supplyAsync(() -> {
-                    return new SubQuestionIntent(question, classifyIntents(question, cancelable));
+                    return new SubQuestionIntent(question, classifyIntents(question, task));
                 }, intentClassifyExecutor))
                 .toList();
         try {
@@ -55,7 +55,7 @@ public class IntentResolveService {
             throw e;
         }
         // 取消可能发生在全部 future 正常完成之后，返回前仍需兜底检查
-        if (cancelable.canceled()) {
+        if (task.isCanceled()) {
             throw new GenerationCanceledException();
         }
         return tasks.stream()
@@ -63,8 +63,8 @@ public class IntentResolveService {
                 .toList();
     }
 
-    private List<NodeScore> classifyIntents(String question, Cancelable cancelable) {
-        List<NodeScore> nodeScores = intentClassifier.classify(question, cancelable);
+    private List<NodeScore> classifyIntents(String question, GenerationTask task) {
+        List<NodeScore> nodeScores = intentClassifier.classify(question, task);
         List<NodeScore> retains = nodeScores.stream()
                 .filter(nodeScore -> nodeScore.score() > INTENT_CLASSIFY_THRESHOLD)
                 .limit(INTENT_CLASSIFY_LIMIT)

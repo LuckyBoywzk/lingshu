@@ -30,7 +30,7 @@ public class QueryRewriteStage implements ChatPipelineStage {
 
     @Override
     public void execute(ChatPipelineContext ctx) {
-        QueryRewriteResult result = queryRewriteService.rewrite(ctx.getUserMessage(), ctx.getMemory(), ctx.cancelable());
+        QueryRewriteResult result = queryRewriteService.rewrite(ctx.getUserMessage(), ctx.getMemory(), ctx.getTask());
         ctx.setQueryRewriteResult(result);
     }
 }

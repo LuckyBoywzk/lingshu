@@ -11,7 +11,7 @@ import com.xiaokan.llm.model.Role;
 import com.xiaokan.rag.core.prompt.PromptConstant;
 import com.xiaokan.rag.core.prompt.PromptLoadService;
 import com.xiaokan.rag.properties.ChatProperties;
-import com.xiaokan.rag.task.Cancelable;
+import com.xiaokan.rag.task.GenerationTask;
 import com.xiaokan.rag.task.GenerationCanceledException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,9 +38,9 @@ public class QuestionRewriteService implements QueryRewriteService {
     private boolean questionSplit;
 
     @Override
-    public QueryRewriteResult rewrite(String userMessage, List<ChatMessage> memory, Cancelable cancelable) {
+    public QueryRewriteResult rewrite(String userMessage, List<ChatMessage> memory, GenerationTask task) {
         // 覆盖"取消发生在阶段开始前"的窗口
-        if (cancelable.canceled()) {
+        if (task.isCanceled()) {
             throw new GenerationCanceledException();
         }
         String rewriteQuestion = questionMappingService.rewrite(userMessage);
@@ -48,11 +48,11 @@ public class QuestionRewriteService implements QueryRewriteService {
             // llm 查询改写未开启是，直接用代码进行拆分
             return new QueryRewriteResult(rewriteQuestion, QuestionSplitter.split(userMessage));
         }
-        return LlmQuestionRewrite(userMessage, rewriteQuestion, memory, cancelable);
+        return LlmQuestionRewrite(userMessage, rewriteQuestion, memory, task);
     }
 
     private QueryRewriteResult LlmQuestionRewrite(String userMessage, String rewriteQuestion,
-                                                  List<ChatMessage> memory, Cancelable cancelable) {
+                                                  List<ChatMessage> memory, GenerationTask task) {
         List<ChatMessage> reliableHistory = handlingHistory(memory);
 
         // 选中任意一种构建方式
@@ -70,11 +70,11 @@ public class QuestionRewriteService implements QueryRewriteService {
         QueryRewriteResult fallback = new QueryRewriteResult(rewriteQuestion, List.of(rewriteQuestion));
         QueryRewriteResult result;
         try {
-            QueryRewriteResult parse = parseRewriteResult(chatClient.complete(request, cancelable::onCancel));
+            QueryRewriteResult parse = parseRewriteResult(chatClient.complete(request, task::onCancel));
             result = parse == null ? fallback : parse;
         } catch (Exception e) {
             // 取消导致的中断优先于失败降级：中断向上传播，由编排器静默停止
-            if (cancelable.canceled()) {
+            if (task.isCanceled()) {
                 throw new GenerationCanceledException(e);
             }
             log.error("llm 查询改写失败:{}", e.getMessage());
